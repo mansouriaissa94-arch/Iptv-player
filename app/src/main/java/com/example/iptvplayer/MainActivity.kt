@@ -1,15 +1,28 @@
 package com.example.iptvplayer
 
+import android.content.Context
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.text.InputType
+import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
+import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ListView
+import android.widget.ScrollView
+import android.widget.Spinner
+import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.widget.doAfterTextChanged
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.CoroutineScope
@@ -18,96 +31,337 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.net.HttpURLConnection
-import java.net.URL
 
 class MainActivity : AppCompatActivity() {
 
     private val scope: CoroutineScope = MainScope()
     private var player: ExoPlayer? = null
-    private var channels: List<Channel> = emptyList()
-    private lateinit var listView: ListView
+    private var api: XtreamApi? = null
+    private var onBack: (() -> Unit)? = null
+
+    private val BG = Color.parseColor("#0F1117")
+    private val CARD = Color.parseColor("#1C2030")
+    private val ACCENT = Color.parseColor("#E50914")
+    private val GRAY = Color.parseColor("#9AA0B4")
+    private val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
+    private val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
+    private fun round(color: Int, radius: Int = 12) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = dp(radius).toFloat()
+    }
+
+    private fun lp(w: Int, h: Int, weight: Float = 0f, margin: Int = 0) =
+        LinearLayout.LayoutParams(w, h, weight).apply {
+            setMargins(dp(margin), dp(margin), dp(margin), dp(margin))
+        }
+
+    private fun label(text: String, size: Float, color: Int = Color.WHITE) =
+        TextView(this).apply {
+            this.text = text
+            textSize = size
+            setTextColor(color)
+        }
+
+    private fun field(hint: String, value: String = "", password: Boolean = false) =
+        EditText(this).apply {
+            this.hint = hint
+            setText(value)
+            setTextColor(Color.WHITE)
+            setHintTextColor(GRAY)
+            background = round(CARD, 10)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            inputType = if (password) {
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            } else {
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            }
+            maxLines = 1
+        }
+
+    private fun button(text: String, color: Int = ACCENT) = Button(this).apply {
+        this.text = text
+        setTextColor(Color.WHITE)
+        background = round(color, 10)
+        isAllCaps = false
+    }
+
+    private fun darkAdapter(data: List<String>) =
+        object : ArrayAdapter<String>(this@MainActivity, android.R.layout.simple_list_item_1, data) {
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val v = super.getView(position, convertView, parent) as TextView
+                v.setTextColor(Color.WHITE)
+                v.textSize = 15f
+                return v
+            }
+
+            override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val v = super.getDropDownView(position, convertView, parent) as TextView
+                v.setTextColor(Color.WHITE)
+                v.setBackgroundColor(CARD)
+                return v
+            }
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-        }
-
-        val urlInput = EditText(this).apply {
-            hint = "URL de la liste M3U"
-            setSingleLine()
-        }
-        val loadButton = Button(this).apply { text = "Charger" }
-
-        val playerView = PlayerView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(220)
-            )
-        }
-
-        listView = ListView(this)
-
-        root.addView(urlInput)
-        root.addView(loadButton)
-        root.addView(playerView)
-        root.addView(
-            listView,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
-            )
-        )
-        setContentView(root)
-
         val exo = ExoPlayer.Builder(this).build()
-        playerView.player = exo
-        player = exo
-
-        loadButton.setOnClickListener {
-            val url = urlInput.text.toString().trim()
-            if (url.isEmpty()) {
-                toast("Entrez une URL")
-                return@setOnClickListener
+        exo.addListener(object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                toast("Lecture impossible : ${error.errorCodeName}")
             }
-            loadPlaylist(url)
+        })
+        player = exo
+        showLogin(true)
+    }
+
+    private fun showLogin(auto: Boolean) {
+        onBack = null
+        player?.stop()
+        val prefs = getSharedPreferences("xtream", Context.MODE_PRIVATE)
+        val savedServer = prefs.getString("server", "") ?: ""
+        val savedUser = prefs.getString("user", "") ?: ""
+        val savedPass = prefs.getString("pass", "") ?: ""
+
+        val server = field("Serveur (http://adresse:port)", savedServer)
+        val user = field("Nom d'utilisateur", savedUser)
+        val pass = field("Mot de passe", savedPass, true)
+        val btn = button("Se connecter")
+        btn.setOnClickListener {
+            connect(server.text.toString(), user.text.toString(), pass.text.toString())
         }
 
-        listView.setOnItemClickListener { _, _, position, _ ->
-            val channel = channels[position]
-            exo.setMediaItem(MediaItem.fromUri(channel.url))
-            exo.prepare()
-            exo.play()
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(120), dp(24), dp(120), dp(24))
+            addView(label("📺 IPTV Player", 28f), lp(WRAP, WRAP, 0f, 8))
+            addView(server, lp(MATCH, WRAP, 0f, 6))
+            addView(user, lp(MATCH, WRAP, 0f, 6))
+            addView(pass, lp(MATCH, WRAP, 0f, 6))
+            addView(btn, lp(MATCH, WRAP, 0f, 6))
+        }
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(BG)
+            isFillViewport = true
+            addView(box, ViewGroup.LayoutParams(MATCH, MATCH))
+        }
+        setContentView(scroll)
+
+        if (auto && savedServer.isNotEmpty() && savedUser.isNotEmpty() && savedPass.isNotEmpty()) {
+            connect(savedServer, savedUser, savedPass)
         }
     }
 
-    private fun loadPlaylist(url: String) {
+    private fun connect(server: String, user: String, pass: String) {
+        if (server.isBlank() || user.isBlank() || pass.isBlank()) {
+            toast("Remplissez les 3 champs")
+            return
+        }
+        toast("Connexion...")
         scope.launch {
             try {
-                val text = withContext(Dispatchers.IO) {
-                    val conn = URL(url).openConnection() as HttpURLConnection
-                    conn.connectTimeout = 15000
-                    conn.readTimeout = 30000
-                    conn.inputStream.bufferedReader().use { it.readText() }
+                val a = XtreamApi(server, user, pass)
+                val ok = withContext(Dispatchers.IO) { a.login() }
+                if (ok) {
+                    getSharedPreferences("xtream", Context.MODE_PRIVATE).edit()
+                        .putString("server", server.trim())
+                        .putString("user", user.trim())
+                        .putString("pass", pass.trim())
+                        .apply()
+                    api = a
+                    showHome()
+                } else {
+                    toast("Identifiants refusés ou compte expiré")
                 }
-                channels = M3uParser.parse(text)
-                listView.adapter = ArrayAdapter(
-                    this@MainActivity,
-                    android.R.layout.simple_list_item_1,
-                    channels.map { it.name }
-                )
-                toast("${channels.size} chaînes chargées")
             } catch (e: Exception) {
                 toast("Erreur : ${e.message}")
             }
         }
     }
 
+    private fun showHome() {
+        player?.stop()
+        onBack = null
+
+        fun card(emoji: String, name: String, mode: String) = TextView(this).apply {
+            text = "$emoji\n$name"
+            textSize = 22f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            background = round(CARD, 18)
+            setOnClickListener { showSection(mode) }
+        }
+
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(card("📺", "TV en direct", "live"), lp(0, MATCH, 1f, 10))
+            addView(card("🎬", "Films", "vod"), lp(0, MATCH, 1f, 10))
+            addView(card("🍿", "Séries", "series"), lp(0, MATCH, 1f, 10))
+        }
+        val logout = button("Déconnexion", CARD)
+        logout.setOnClickListener { showLogin(false) }
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(BG)
+            setPadding(dp(24), dp(16), dp(24), dp(16))
+            addView(label("Que voulez-vous regarder ?", 20f), lp(WRAP, WRAP, 0f, 6))
+            addView(row, lp(MATCH, 0, 1f))
+            addView(logout, lp(WRAP, WRAP, 0f, 6))
+        }
+        setContentView(root)
+    }
+
+    private fun showSection(mode: String) {
+        val a = api ?: return
+        val title = when (mode) {
+            "live" -> "TV en direct"
+            "vod" -> "Films"
+            else -> "Séries"
+        }
+
+        var categories: List<XCategory> = emptyList()
+        var all: List<XItem> = emptyList()
+        var shown: List<XItem> = emptyList()
+        var inEpisodes = false
+        var catId: String? = null
+
+        val back = button("←", CARD)
+        val search = field("Rechercher...")
+        val spinner = Spinner(this).apply {
+            background = round(CARD, 10)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+        }
+        val list = ListView(this).apply { divider = null }
+        val playerView = PlayerView(this).apply {
+            player = this@MainActivity.player
+            setBackgroundColor(Color.BLACK)
+        }
+
+        fun refresh() {
+            val q = search.text.toString().trim()
+            shown = all.filter {
+                (catId == null || it.categoryId == catId) &&
+                    (q.isEmpty() || it.name.contains(q, true))
+            }
+            list.adapter = darkAdapter(shown.map { it.name })
+        }
+
+        fun goBack() {
+            if (inEpisodes) {
+                inEpisodes = false
+                refresh()
+            } else {
+                showHome()
+            }
+        }
+
+        search.doAfterTextChanged { if (!inEpisodes) refresh() }
+
+        spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                catId = if (pos == 0) null else categories[pos - 1].id
+                if (!inEpisodes) refresh()
+            }
+
+            override fun onNothingSelected(p: AdapterView<*>?) {}
+        }
+
+        list.setOnItemClickListener { _, _, pos, _ ->
+            val item = shown[pos]
+            when {
+                mode == "live" -> play(a.liveUrl(item.id))
+                mode == "vod" -> play(a.movieUrl(item.id, item.ext))
+                inEpisodes -> play(a.episodeUrl(item.id, item.ext))
+                else -> scope.launch {
+                    try {
+                        toast("Chargement des épisodes...")
+                        val eps = withContext(Dispatchers.IO) { a.episodes(item.id) }
+                        if (eps.isEmpty()) {
+                            toast("Aucun épisode trouvé")
+                        } else {
+                            inEpisodes = true
+                            shown = eps
+                            list.adapter = darkAdapter(eps.map { it.name })
+                        }
+                    } catch (e: Exception) {
+                        toast("Erreur : ${e.message}")
+                    }
+                }
+            }
+        }
+
+        back.setOnClickListener { goBack() }
+        onBack = { goBack() }
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(back, lp(dp(52), WRAP, 0f, 4))
+            addView(label(title, 18f), lp(WRAP, WRAP, 0f, 6))
+        }
+        val left = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(header)
+            addView(search, lp(MATCH, WRAP, 0f, 4))
+            addView(spinner, lp(MATCH, WRAP, 0f, 4))
+            addView(list, lp(MATCH, 0, 1f, 4))
+        }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(BG)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            addView(left, lp(0, MATCH, 4f))
+            addView(playerView, lp(0, MATCH, 5f, 4))
+        }
+        setContentView(root)
+
+        toast("Chargement...")
+        scope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    when (mode) {
+                        "live" -> a.liveCategories() to a.live()
+                        "vod" -> a.vodCategories() to a.vod()
+                        else -> a.seriesCategories() to a.series()
+                    }
+                }
+                categories = result.first
+                all = result.second
+                spinner.adapter = darkAdapter(
+                    listOf("Toutes les catégories") + categories.map { it.name }
+                )
+                refresh()
+                toast("${all.size} éléments")
+            } catch (e: Exception) {
+                toast("Erreur : ${e.message}")
+            }
+        }
+    }
+
+    private fun play(url: String) {
+        val p = player ?: return
+        p.setMediaItem(MediaItem.fromUri(url))
+        p.prepare()
+        p.play()
+    }
+
     private fun toast(msg: String) {
         Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        val b = onBack
+        if (b != null) b() else super.onBackPressed()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        player?.pause()
     }
 
     override fun onDestroy() {
