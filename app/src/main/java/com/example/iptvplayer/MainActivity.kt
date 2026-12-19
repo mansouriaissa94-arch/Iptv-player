@@ -208,11 +208,11 @@ class MainActivity : AppCompatActivity() {
                 PathMeasure(path, false).getSegment(0f, len * progress, part, true)
                 target = part
             }
+            // Lueur serrée autour du trait, puis trait central net
             val layers = arrayOf(
-                floatArrayOf(4.6f, 28f),
-                floatArrayOf(3.3f, 50f),
-                floatArrayOf(2.3f, 85f),
-                floatArrayOf(1.5f, 150f),
+                floatArrayOf(2.7f, 30f),
+                floatArrayOf(1.9f, 60f),
+                floatArrayOf(1.35f, 110f),
                 floatArrayOf(1.0f, 255f)
             )
             for (l in layers) {
@@ -246,8 +246,8 @@ class MainActivity : AppCompatActivity() {
                 canvas.drawRoundRect(2f, 2f, 158f, 158f, 38f, 38f, edgePaint)
                 canvas.restore()
             }
-            drawPartial(canvas, triPath, triLen, tri, 9f)
-            drawPartial(canvas, wavePath, waveLen, wave, 7f)
+            drawPartial(canvas, triPath, triLen, tri, 6f)
+            drawPartial(canvas, wavePath, waveLen, wave, 5f)
             canvas.restore()
         }
     }
