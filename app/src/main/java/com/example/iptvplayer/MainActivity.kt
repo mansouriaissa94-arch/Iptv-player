@@ -68,6 +68,7 @@ class MainActivity : AppCompatActivity() {
     private var onBack: (() -> Unit)? = null
     private var currentKey: String? = null
     private var splashJob: Job? = null
+    private var currentToast: Toast? = null
 
     private val BG = Color.parseColor("#0B0D12")
     private val CARD = Color.parseColor("#181C26")
@@ -82,7 +83,6 @@ class MainActivity : AppCompatActivity() {
     private val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
     private val CAT_ALL = "__all__"
     private val CAT_FAV = "__fav__"
-    private val CAT_REC = "__rec__"
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -235,34 +235,6 @@ class MainActivity : AppCompatActivity() {
         currentKey = null
         player?.stop()
     }
-
-    // ---------- Récemment regardé ----------
-
-    private data class RecentEntry(val id: String, val name: String, val icon: String?, val ext: String?)
-
-    // Enregistre un élément comme récemment regardé (le plus récent en tête)
-    private fun addRecent(mode: String, item: XItem) {
-        val p = getSharedPreferences("recent", Context.MODE_PRIVATE)
-        val raw = p.getString(mode, "") ?: ""
-        val entry = listOf(item.id, item.name, item.icon ?: "", item.ext ?: "").joinToString("\u0001")
-        val list = raw.split("\u0002").filter { it.isNotBlank() }
-            .filterNot { it.startsWith(item.id + "\u0001") }
-        val updated = (listOf(entry) + list).take(50).joinToString("\u0002")
-        p.edit().putString(mode, updated).apply()
-    }
-
-    private fun recents(mode: String): List<RecentEntry> =
-        (getSharedPreferences("recent", Context.MODE_PRIVATE).getString(mode, "") ?: "")
-            .split("\u0002").filter { it.isNotBlank() }
-            .mapNotNull {
-                val f = it.split("\u0001")
-                if (f.isNotEmpty() && f[0].isNotBlank()) RecentEntry(
-                    f[0],
-                    f.getOrElse(1) { "" },
-                    f.getOrElse(2) { "" }.ifEmpty { null },
-                    f.getOrElse(3) { "" }.ifEmpty { null }
-                ) else null
-            }
 
     // ---------- Adaptateurs ----------
 
@@ -671,8 +643,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         var entries: List<Pair<String, String>> =
-            listOf(CAT_REC to "🕘 Récents", CAT_FAV to "⭐ Favoris", CAT_ALL to "Tout")
-        var selected = 2
+            listOf(CAT_FAV to "⭐ Favoris", CAT_ALL to "Tout")
+        var selected = 1
         var all: List<XItem> = emptyList()
         var episodes: List<XItem> = emptyList()
         var shown: List<XItem> = emptyList()
@@ -713,13 +685,13 @@ class MainActivity : AppCompatActivity() {
             background = round(Color.parseColor("#99000000"), 8)
             setPadding(dp(12), dp(6), dp(12), dp(6))
         }
-        val playerBox: FrameLayout? = if (live) {
-            val pv = PlayerView(this).apply {
-                player = this@MainActivity.player
-                setBackgroundColor(Color.BLACK)
-            }
+        val livePv: PlayerView? = if (live) PlayerView(this).apply {
+            player = this@MainActivity.player
+            setBackgroundColor(Color.BLACK)
+        } else null
+        val playerBox: FrameLayout? = if (livePv != null) {
             FrameLayout(this).apply {
-                addView(pv, FrameLayout.LayoutParams(MATCH, MATCH))
+                addView(livePv, FrameLayout.LayoutParams(MATCH, MATCH))
                 addView(
                     fsButton,
                     FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply {
@@ -729,25 +701,24 @@ class MainActivity : AppCompatActivity() {
             }
         } else null
 
+        // Bouton 🌐 (langue audio et sous-titres) : en plein écran il n'apparaît
+        // que lorsqu'on touche l'écran
+        val liveTrackBtn: TextView? = if (playerBox != null && livePv != null) {
+            TrackPicker.attach(this, player, playerBox, livePv, 70) { fullscreen }
+        } else null
+
         fun refresh() {
             val q = search.text.toString().trim()
             val cid = entries[selected].first
             val base = if (inEpisodes) episodes else all
-            val recentOrder = recents(mode)
-                .mapIndexed { i, r -> r.id to i }
-                .toMap()
             shown = base.filter {
                 val inCat = when {
                     inEpisodes -> true
                     cid == CAT_ALL -> true
                     cid == CAT_FAV -> isFavorite("$mode:${it.id}")
-                    cid == CAT_REC -> recentOrder.containsKey(it.id)
                     else -> it.categoryId == cid
                 }
                 inCat && (q.isEmpty() || it.name.contains(q, true))
-            }
-            if (cid == CAT_REC && !inEpisodes) {
-                shown = shown.sortedBy { recentOrder[it.id] ?: Int.MAX_VALUE }
             }
             titleView.text = if (inEpisodes) seriesName else title
             grid?.numColumns = if (inEpisodes) 1 else GridView.AUTO_FIT
@@ -807,6 +778,8 @@ class MainActivity : AppCompatActivity() {
             val pad = if (on) 0 else dp(8)
             root.setPadding(pad, pad, pad, pad)
             fsButton.text = if (on) "✕" else "⛶"
+            // En plein écran le bouton 🌐 se cache ; il revient au toucher de l'écran
+            liveTrackBtn?.visibility = if (on) View.GONE else View.VISIBLE
         }
 
         fun goBack() {
@@ -852,6 +825,8 @@ class MainActivity : AppCompatActivity() {
                     }
                 )
             }
+            // Bouton 🌐 : caché, il apparaît quand on touche l'écran
+            TrackPicker.attach(this, player, box, pv, 8) { true }
             setScreen(box, Color.BLACK)
             onBack = { closePlayer() }
             play(url, key)
@@ -869,8 +844,6 @@ class MainActivity : AppCompatActivity() {
             refresh()
             if (entries[pos].first == CAT_FAV && shown.isEmpty()) {
                 toast("Aucun favori : touchez l'étoile ☆ sur un élément")
-            } else if (entries[pos].first == CAT_REC && shown.isEmpty() && !inEpisodes) {
-                toast("Aucun historique : lancez une lecture pour remplir les récents")
             }
         }
 
@@ -878,32 +851,23 @@ class MainActivity : AppCompatActivity() {
             if (pos < shown.size) {
                 val item = shown[pos]
                 when {
-                    live -> {
-                        addRecent(mode, item)
-                        play(a.liveUrl(item.id), null)
-                    }
+                    live -> play(a.liveUrl(item.id), null)
                     inEpisodes -> openPlayer(a.episodeUrl(item.id, item.ext), "ep:${item.id}")
-                    mode == "vod" -> {
-                        addRecent(mode, item)
-                        openPlayer(a.movieUrl(item.id, item.ext), "vod:${item.id}")
-                    }
-                    else -> {
-                        addRecent(mode, item)
-                        scope.launch {
-                            try {
-                                toast("Chargement des épisodes...")
+                    mode == "vod" -> openPlayer(a.movieUrl(item.id, item.ext), "vod:${item.id}")
+                    else -> scope.launch {
+                        try {
+                            toast("Chargement des épisodes...")
                             val eps = withContext(Dispatchers.IO) { a.episodes(item.id) }
-                                if (eps.isEmpty()) {
-                                    toast("Aucun épisode trouvé")
-                                } else {
-                                    episodes = eps
-                                    seriesName = item.name
-                                    inEpisodes = true
-                                    refresh()
-                                }
-                            } catch (e: Exception) {
-                                toast("Erreur : ${e.message}")
+                            if (eps.isEmpty()) {
+                                toast("Aucun épisode trouvé")
+                            } else {
+                                episodes = eps
+                                seriesName = item.name
+                                inEpisodes = true
+                                refresh()
                             }
+                        } catch (e: Exception) {
+                            toast("Erreur : ${e.message}")
                         }
                     }
                 }
@@ -925,9 +889,9 @@ class MainActivity : AppCompatActivity() {
                 }
                 val categories = result.first
                 all = result.second
-                entries = listOf(CAT_REC to "🕘 Récents", CAT_FAV to "⭐ Favoris", CAT_ALL to "Tout") +
+                entries = listOf(CAT_FAV to "⭐ Favoris", CAT_ALL to "Tout") +
                     categories.map { it.id to it.name }
-                selected = 2
+                selected = 1
                 catList.adapter = catAdapter(entries.map { it.second }) { selected }
                 refresh()
                 toast("${all.size} éléments")
@@ -948,8 +912,8 @@ class MainActivity : AppCompatActivity() {
         p.prepare()
         p.play()
     }
-    private var currentToast: Toast? = null
 
+    // Messages : courts pour l'information, longs pour les erreurs
     private fun toast(msg: String) {
         currentToast?.cancel()
         val important = msg.startsWith("Erreur") || msg.startsWith("Lecture") ||
@@ -968,6 +932,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
     }
+
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         val b = onBack
