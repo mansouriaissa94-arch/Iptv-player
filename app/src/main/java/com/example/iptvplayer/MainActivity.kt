@@ -70,6 +70,15 @@ class MainActivity : AppCompatActivity() {
     private var splashJob: Job? = null
     private var currentToast: Toast? = null
 
+    // Cache en mémoire : évite de retélécharger à chaque ouverture
+    private var cacheLiveCats: List<XCategory>? = null
+    private var cacheVodCats: List<XCategory>? = null
+    private var cacheSeriesCats: List<XCategory>? = null
+    private var cacheLive: List<XItem>? = null
+    private var cacheVod: List<XItem>? = null
+    private var cacheSeries: List<XItem>? = null
+    private val cacheEpisodes = mutableMapOf<String, List<XItem>>()
+
     private val BG = Color.parseColor("#0B0D12")
     private val CARD = Color.parseColor("#181C26")
     private val CARD2 = Color.parseColor("#252B3B")
@@ -563,6 +572,14 @@ class MainActivity : AppCompatActivity() {
                         .putString("pass", pass.trim())
                         .apply()
                     api = a
+                    // On vide le cache en cas de reconnexion
+                    cacheLiveCats = null
+                    cacheVodCats = null
+                    cacheSeriesCats = null
+                    cacheLive = null
+                    cacheVod = null
+                    cacheSeries = null
+                    cacheEpisodes.clear()
                     showHome()
                 } else {
                     toast("Identifiants refusés ou compte expiré")
@@ -829,8 +846,12 @@ class MainActivity : AppCompatActivity() {
                     mode == "vod" -> openPlayer(a.movieUrl(item.id, item.ext), "vod:${item.id}")
                     else -> scope.launch {
                         try {
-                            toast("Chargement des épisodes...")
-                            val eps = withContext(Dispatchers.IO) { a.episodes(item.id) }
+                            val cached = cacheEpisodes[item.id]
+                            val eps = if (cached != null) cached else {
+                                toast("Chargement des épisodes...")
+                                withContext(Dispatchers.IO) { a.episodes(item.id) }
+                                    .also { cacheEpisodes[item.id] = it }
+                            }
                             if (eps.isEmpty()) {
                                 toast("Aucun épisode trouvé")
                             } else {
@@ -852,22 +873,51 @@ class MainActivity : AppCompatActivity() {
 
         catList.adapter = catAdapter(entries.map { it.second }) { selected }
 
+        // 1) Si le cache est déjà rempli, on affiche instantanément
+        val cachedCats = when (mode) {
+            "live" -> cacheLiveCats
+            "vod" -> cacheVodCats
+            else -> cacheSeriesCats
+        }
+        val cachedItems = when (mode) {
+            "live" -> cacheLive
+            "vod" -> cacheVod
+            else -> cacheSeries
+        }
+        if (cachedCats != null && cachedItems != null) {
+            entries = listOf(CAT_FAV to "⭐ Favoris", CAT_ALL to "Tout") +
+                cachedCats.map { it.id to it.name }
+            selected = 1
+            all = cachedItems
+            catList.adapter = catAdapter(entries.map { it.second }) { selected }
+            refresh()
+            return
+        }
+
+        // 2) Sinon on charge les catégories d'abord (affichage rapide), puis les éléments
         toast("Chargement...")
         scope.launch {
             try {
-                val result = withContext(Dispatchers.IO) {
+                val categories = withContext(Dispatchers.IO) {
                     when (mode) {
-                        "live" -> a.liveCategories() to a.live()
-                        "vod" -> a.vodCategories() to a.vod()
-                        else -> a.seriesCategories() to a.series()
+                        "live" -> a.liveCategories().also { cacheLiveCats = it }
+                        "vod" -> a.vodCategories().also { cacheVodCats = it }
+                        else -> a.seriesCategories().also { cacheSeriesCats = it }
                     }
                 }
-                val categories = result.first
-                all = result.second
                 entries = listOf(CAT_FAV to "⭐ Favoris", CAT_ALL to "Tout") +
                     categories.map { it.id to it.name }
                 selected = 1
                 catList.adapter = catAdapter(entries.map { it.second }) { selected }
+
+                val items = withContext(Dispatchers.IO) {
+                    when (mode) {
+                        "live" -> a.live().also { cacheLive = it }
+                        "vod" -> a.vod().also { cacheVod = it }
+                        else -> a.series().also { cacheSeries = it }
+                    }
+                }
+                all = items
                 refresh()
                 toast("${all.size} éléments")
             } catch (e: Exception) {
