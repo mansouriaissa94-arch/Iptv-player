@@ -948,11 +948,26 @@ class MainActivity : AppCompatActivity() {
         p.prepare()
         p.play()
     }
+    private var currentToast: Toast? = null
 
     private fun toast(msg: String) {
-        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+        currentToast?.cancel()
+        val important = msg.startsWith("Erreur") || msg.startsWith("Lecture") ||
+            msg.startsWith("Identifiants") || msg.startsWith("Remplissez") ||
+            msg.startsWith("Aucun")
+        val t = Toast.makeText(
+            this, msg,
+            if (important) Toast.LENGTH_LONG else Toast.LENGTH_SHORT
+        )
+        currentToast = t
+        t.show()
+        if (!important) {
+            scope.launch {
+                delay(1000)
+                t.cancel()
+            }
+        }
     }
-
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         val b = onBack
