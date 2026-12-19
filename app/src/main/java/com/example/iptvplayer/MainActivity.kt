@@ -2,17 +2,21 @@ package com.example.iptvplayer
 
 import android.content.Context
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.InputType
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
+import android.widget.BaseAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.ScrollView
@@ -29,6 +33,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import coil.load
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
@@ -38,6 +43,8 @@ import kotlinx.coroutines.withContext
 
 class MainActivity : AppCompatActivity() {
 
+    private class Holder(val img: ImageView, val name: TextView, val sub: TextView)
+
     private val scope: CoroutineScope = MainScope()
     private var player: ExoPlayer? = null
     private var api: XtreamApi? = null
@@ -45,6 +52,7 @@ class MainActivity : AppCompatActivity() {
 
     private val BG = Color.parseColor("#0F1117")
     private val CARD = Color.parseColor("#1C2030")
+    private val CARD2 = Color.parseColor("#2A3045")
     private val ACCENT = Color.parseColor("#E50914")
     private val GRAY = Color.parseColor("#9AA0B4")
     private val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
@@ -108,6 +116,85 @@ class MainActivity : AppCompatActivity() {
                 return v
             }
         }
+
+    private fun itemAdapter(
+        items: List<XItem>,
+        cats: Map<String, String>,
+        poster: Boolean
+    ): BaseAdapter = object : BaseAdapter() {
+        override fun getCount() = items.size
+        override fun getItem(position: Int) = items[position]
+        override fun getItemId(position: Int) = position.toLong()
+
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+            val holder: Holder
+            val view: View
+            if (convertView == null) {
+                val img = ImageView(this@MainActivity).apply {
+                    scaleType = if (poster) ImageView.ScaleType.CENTER_CROP
+                    else ImageView.ScaleType.CENTER_INSIDE
+                    background = round(CARD2, 8)
+                    clipToOutline = true
+                }
+                val name = TextView(this@MainActivity).apply {
+                    textSize = 15f
+                    setTextColor(Color.WHITE)
+                    maxLines = 2
+                    ellipsize = TextUtils.TruncateAt.END
+                }
+                val sub = TextView(this@MainActivity).apply {
+                    textSize = 12f
+                    setTextColor(GRAY)
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                }
+                val texts = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    addView(name)
+                    addView(sub)
+                }
+                val imgW = if (poster) dp(48) else dp(56)
+                val imgH = if (poster) dp(68) else dp(56)
+                val row = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = round(CARD, 10)
+                    setPadding(dp(8), dp(6), dp(8), dp(6))
+                    addView(img, lp(imgW, imgH, 0f, 0))
+                    addView(texts, lp(0, WRAP, 1f, 0).apply { leftMargin = dp(10) })
+                }
+                val wrapper = FrameLayout(this@MainActivity).apply {
+                    setPadding(dp(2), dp(3), dp(2), dp(3))
+                    addView(row, FrameLayout.LayoutParams(MATCH, WRAP))
+                }
+                holder = Holder(img, name, sub)
+                wrapper.tag = holder
+                view = wrapper
+            } else {
+                view = convertView
+                holder = convertView.tag as Holder
+            }
+
+            val item = items[position]
+            holder.name.text = item.name
+            val catName = cats[item.categoryId ?: ""] ?: ""
+            holder.sub.text = catName
+            holder.sub.visibility = if (catName.isEmpty()) View.GONE else View.VISIBLE
+
+            val icon = item.icon
+            if (icon.isNullOrBlank()) {
+                holder.img.load(ColorDrawable(CARD2))
+            } else {
+                holder.img.load(icon) {
+                    crossfade(true)
+                    placeholder(ColorDrawable(CARD2))
+                    error(ColorDrawable(CARD2))
+                }
+            }
+            return view
+        }
+    }
 
     private fun systemBars(hide: Boolean) {
         val c = WindowCompat.getInsetsController(window, window.decorView)
@@ -237,6 +324,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         var categories: List<XCategory> = emptyList()
+        var catNames: Map<String, String> = emptyMap()
         var all: List<XItem> = emptyList()
         var shown: List<XItem> = emptyList()
         var inEpisodes = false
@@ -249,7 +337,10 @@ class MainActivity : AppCompatActivity() {
             background = round(CARD, 10)
             setPadding(dp(8), dp(8), dp(8), dp(8))
         }
-        val list = ListView(this).apply { divider = null }
+        val list = ListView(this).apply {
+            divider = null
+            setSelector(android.R.color.transparent)
+        }
         val playerView = PlayerView(this).apply {
             player = this@MainActivity.player
             setBackgroundColor(Color.BLACK)
@@ -277,7 +368,7 @@ class MainActivity : AppCompatActivity() {
                 (catId == null || it.categoryId == catId) &&
                     (q.isEmpty() || it.name.contains(q, true))
             }
-            list.adapter = darkAdapter(shown.map { it.name })
+            list.adapter = itemAdapter(shown, catNames, mode != "live")
         }
 
         search.doAfterTextChanged { if (!inEpisodes) refresh() }
@@ -306,7 +397,7 @@ class MainActivity : AppCompatActivity() {
                         } else {
                             inEpisodes = true
                             shown = eps
-                            list.adapter = darkAdapter(eps.map { it.name })
+                            list.adapter = itemAdapter(eps, emptyMap(), false)
                         }
                     } catch (e: Exception) {
                         toast("Erreur : ${e.message}")
@@ -375,6 +466,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 categories = result.first
+                catNames = categories.associate { it.id to it.name }
                 all = result.second
                 spinner.adapter = darkAdapter(
                     listOf("Toutes les catégories") + categories.map { it.name }
