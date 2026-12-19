@@ -55,7 +55,11 @@ class XtreamApi(
     }
 
     fun login(): Boolean {
-        val json = JSONObject(get())
+        val raw = get().trim()
+        if (!raw.startsWith("{")) {
+            throw Exception("Réponse serveur invalide (pas un JSON objet): ${raw.take(120)}")
+        }
+        val json = JSONObject(raw)
         val info = json.optJSONObject("user_info") ?: return false
         return info.optString("auth") == "1"
     }
@@ -81,7 +85,6 @@ class XtreamApi(
         cacheSeries ?: items("get_series", "series_id", "cover")
             .also { cacheSeries = it }
 
-    // Chargement par catégorie (beaucoup plus rapide sur gros serveurs)
     fun liveByCategory(catId: String): List<XItem> =
         cacheLiveByCat[catId] ?: items(
             "get_live_streams",
@@ -108,7 +111,11 @@ class XtreamApi(
 
     fun episodes(seriesId: String): List<XItem> {
         cacheEpisodes[seriesId]?.let { return it }
-        val json = JSONObject(get("get_series_info", "&series_id=$seriesId"))
+        val raw = get("get_series_info", "&series_id=$seriesId").trim()
+        if (!raw.startsWith("{")) {
+            throw Exception("Réponse épisodes invalide: ${raw.take(120)}")
+        }
+        val json = JSONObject(raw)
         val list = mutableListOf<XItem>()
         val eps = json.optJSONObject("episodes") ?: return list
         val seasons = eps.keys().asSequence().toList()
@@ -138,7 +145,11 @@ class XtreamApi(
     fun episodeUrl(id: String, ext: String?) = "$base/series/$user/$pass/$id.${ext ?: "mp4"}"
 
     private fun categories(action: String): List<XCategory> {
-        val arr = JSONArray(get(action))
+        val raw = get(action).trim()
+        if (!raw.startsWith("[")) {
+            throw Exception("Réponse catégories invalide: ${raw.take(120)}")
+        }
+        val arr = JSONArray(raw)
         return (0 until arr.length()).map {
             val o = arr.getJSONObject(it)
             XCategory(o.optString("category_id"), o.optString("category_name"))
@@ -151,7 +162,11 @@ class XtreamApi(
         iconKey: String,
         extra: String = ""
     ): List<XItem> {
-        val arr = JSONArray(get(action, extra))
+        val raw = get(action, extra).trim()
+        if (!raw.startsWith("[")) {
+            throw Exception("Réponse éléments invalide: ${raw.take(120)}")
+        }
+        val arr = JSONArray(raw)
         return (0 until arr.length()).map {
             val o = arr.getJSONObject(it)
             XItem(
