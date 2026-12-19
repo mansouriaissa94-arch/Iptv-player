@@ -12,6 +12,7 @@ import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.ScrollView
@@ -19,6 +20,9 @@ import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.widget.doAfterTextChanged
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -105,6 +109,13 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+    private fun systemBars(hide: Boolean) {
+        val c = WindowCompat.getInsetsController(window, window.decorView)
+        c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (hide) c.hide(WindowInsetsCompat.Type.systemBars())
+        else c.show(WindowInsetsCompat.Type.systemBars())
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val exo = ExoPlayer.Builder(this).build()
@@ -119,6 +130,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showLogin(auto: Boolean) {
         onBack = null
+        systemBars(false)
         player?.stop()
         val prefs = getSharedPreferences("xtream", Context.MODE_PRIVATE)
         val savedServer = prefs.getString("server", "") ?: ""
@@ -185,6 +197,7 @@ class MainActivity : AppCompatActivity() {
     private fun showHome() {
         player?.stop()
         onBack = null
+        systemBars(false)
 
         fun card(emoji: String, name: String, mode: String) = TextView(this).apply {
             text = "$emoji\n$name"
@@ -228,6 +241,7 @@ class MainActivity : AppCompatActivity() {
         var shown: List<XItem> = emptyList()
         var inEpisodes = false
         var catId: String? = null
+        var fullscreen = false
 
         val back = button("←", CARD)
         val search = field("Rechercher...")
@@ -240,6 +254,22 @@ class MainActivity : AppCompatActivity() {
             player = this@MainActivity.player
             setBackgroundColor(Color.BLACK)
         }
+        val fsButton = TextView(this).apply {
+            text = "⛶"
+            textSize = 22f
+            setTextColor(Color.WHITE)
+            background = round(Color.parseColor("#99000000"), 8)
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+        }
+        val playerBox = FrameLayout(this).apply {
+            addView(playerView, FrameLayout.LayoutParams(MATCH, MATCH))
+            addView(
+                fsButton,
+                FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply {
+                    setMargins(dp(8), dp(8), dp(8), dp(8))
+                }
+            )
+        }
 
         fun refresh() {
             val q = search.text.toString().trim()
@@ -248,15 +278,6 @@ class MainActivity : AppCompatActivity() {
                     (q.isEmpty() || it.name.contains(q, true))
             }
             list.adapter = darkAdapter(shown.map { it.name })
-        }
-
-        fun goBack() {
-            if (inEpisodes) {
-                inEpisodes = false
-                refresh()
-            } else {
-                showHome()
-            }
         }
 
         search.doAfterTextChanged { if (!inEpisodes) refresh() }
@@ -294,9 +315,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        back.setOnClickListener { goBack() }
-        onBack = { goBack() }
-
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -315,8 +333,35 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(BG)
             setPadding(dp(8), dp(8), dp(8), dp(8))
             addView(left, lp(0, MATCH, 4f))
-            addView(playerView, lp(0, MATCH, 5f, 4))
+            addView(playerBox, lp(0, MATCH, 5f, 4))
         }
+
+        fun setFullscreen(on: Boolean) {
+            fullscreen = on
+            left.visibility = if (on) View.GONE else View.VISIBLE
+            root.setPadding(
+                if (on) 0 else dp(8), if (on) 0 else dp(8),
+                if (on) 0 else dp(8), if (on) 0 else dp(8)
+            )
+            fsButton.text = if (on) "✕" else "⛶"
+            systemBars(on)
+        }
+
+        fun goBack() {
+            if (fullscreen) {
+                setFullscreen(false)
+            } else if (inEpisodes) {
+                inEpisodes = false
+                refresh()
+            } else {
+                showHome()
+            }
+        }
+
+        fsButton.setOnClickListener { setFullscreen(!fullscreen) }
+        back.setOnClickListener { goBack() }
+        onBack = { goBack() }
+
         setContentView(root)
 
         toast("Chargement...")
