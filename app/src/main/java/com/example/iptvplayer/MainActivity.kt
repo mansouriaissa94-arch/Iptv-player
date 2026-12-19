@@ -82,6 +82,7 @@ class MainActivity : AppCompatActivity() {
     private val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
     private val CAT_ALL = "__all__"
     private val CAT_FAV = "__fav__"
+    private val CAT_REC = "__rec__"
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -234,6 +235,34 @@ class MainActivity : AppCompatActivity() {
         currentKey = null
         player?.stop()
     }
+
+    // ---------- Récemment regardé ----------
+
+    private data class RecentEntry(val id: String, val name: String, val icon: String?, val ext: String?)
+
+    // Enregistre un élément comme récemment regardé (le plus récent en tête)
+    private fun addRecent(mode: String, item: XItem) {
+        val p = getSharedPreferences("recent", Context.MODE_PRIVATE)
+        val raw = p.getString(mode, "") ?: ""
+        val entry = listOf(item.id, item.name, item.icon ?: "", item.ext ?: "").joinToString("\u0001")
+        val list = raw.split("\u0002").filter { it.isNotBlank() }
+            .filterNot { it.startsWith(item.id + "\u0001") }
+        val updated = (listOf(entry) + list).take(50).joinToString("\u0002")
+        p.edit().putString(mode, updated).apply()
+    }
+
+    private fun recents(mode: String): List<RecentEntry> =
+        (getSharedPreferences("recent", Context.MODE_PRIVATE).getString(mode, "") ?: "")
+            .split("\u0002").filter { it.isNotBlank() }
+            .mapNotNull {
+                val f = it.split("\u0001")
+                if (f.isNotEmpty() && f[0].isNotBlank()) RecentEntry(
+                    f[0],
+                    f.getOrElse(1) { "" },
+                    f.getOrElse(2) { "" }.ifEmpty { null },
+                    f.getOrElse(3) { "" }.ifEmpty { null }
+                ) else null
+            }
 
     // ---------- Adaptateurs ----------
 
@@ -642,8 +671,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         var entries: List<Pair<String, String>> =
-            listOf(CAT_FAV to "⭐ Favoris", CAT_ALL to "Tout")
-        var selected = 1
+            listOf(CAT_REC to "🕘 Récents", CAT_FAV to "⭐ Favoris", CAT_ALL to "Tout")
+        var selected = 2
         var all: List<XItem> = emptyList()
         var episodes: List<XItem> = emptyList()
         var shown: List<XItem> = emptyList()
@@ -704,14 +733,21 @@ class MainActivity : AppCompatActivity() {
             val q = search.text.toString().trim()
             val cid = entries[selected].first
             val base = if (inEpisodes) episodes else all
+            val recentOrder = recents(mode)
+                .mapIndexed { i, r -> r.id to i }
+                .toMap()
             shown = base.filter {
                 val inCat = when {
                     inEpisodes -> true
                     cid == CAT_ALL -> true
                     cid == CAT_FAV -> isFavorite("$mode:${it.id}")
+                    cid == CAT_REC -> recentOrder.containsKey(it.id)
                     else -> it.categoryId == cid
                 }
                 inCat && (q.isEmpty() || it.name.contains(q, true))
+            }
+            if (cid == CAT_REC && !inEpisodes) {
+                shown = shown.sortedBy { recentOrder[it.id] ?: Int.MAX_VALUE }
             }
             titleView.text = if (inEpisodes) seriesName else title
             grid?.numColumns = if (inEpisodes) 1 else GridView.AUTO_FIT
@@ -833,6 +869,8 @@ class MainActivity : AppCompatActivity() {
             refresh()
             if (entries[pos].first == CAT_FAV && shown.isEmpty()) {
                 toast("Aucun favori : touchez l'étoile ☆ sur un élément")
+            } else if (entries[pos].first == CAT_REC && shown.isEmpty() && !inEpisodes) {
+                toast("Aucun historique : lancez une lecture pour remplir les récents")
             }
         }
 
@@ -840,23 +878,32 @@ class MainActivity : AppCompatActivity() {
             if (pos < shown.size) {
                 val item = shown[pos]
                 when {
-                    live -> play(a.liveUrl(item.id), null)
+                    live -> {
+                        addRecent(mode, item)
+                        play(a.liveUrl(item.id), null)
+                    }
                     inEpisodes -> openPlayer(a.episodeUrl(item.id, item.ext), "ep:${item.id}")
-                    mode == "vod" -> openPlayer(a.movieUrl(item.id, item.ext), "vod:${item.id}")
-                    else -> scope.launch {
-                        try {
-                            toast("Chargement des épisodes...")
+                    mode == "vod" -> {
+                        addRecent(mode, item)
+                        openPlayer(a.movieUrl(item.id, item.ext), "vod:${item.id}")
+                    }
+                    else -> {
+                        addRecent(mode, item)
+                        scope.launch {
+                            try {
+                                toast("Chargement des épisodes...")
                             val eps = withContext(Dispatchers.IO) { a.episodes(item.id) }
-                            if (eps.isEmpty()) {
-                                toast("Aucun épisode trouvé")
-                            } else {
-                                episodes = eps
-                                seriesName = item.name
-                                inEpisodes = true
-                                refresh()
+                                if (eps.isEmpty()) {
+                                    toast("Aucun épisode trouvé")
+                                } else {
+                                    episodes = eps
+                                    seriesName = item.name
+                                    inEpisodes = true
+                                    refresh()
+                                }
+                            } catch (e: Exception) {
+                                toast("Erreur : ${e.message}")
                             }
-                        } catch (e: Exception) {
-                            toast("Erreur : ${e.message}")
                         }
                     }
                 }
@@ -878,9 +925,9 @@ class MainActivity : AppCompatActivity() {
                 }
                 val categories = result.first
                 all = result.second
-                entries = listOf(CAT_FAV to "⭐ Favoris", CAT_ALL to "Tout") +
+                entries = listOf(CAT_REC to "🕘 Récents", CAT_FAV to "⭐ Favoris", CAT_ALL to "Tout") +
                     categories.map { it.id to it.name }
-                selected = 1
+                selected = 2
                 catList.adapter = catAdapter(entries.map { it.second }) { selected }
                 refresh()
                 toast("${all.size} éléments")
