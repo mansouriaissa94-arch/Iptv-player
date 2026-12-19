@@ -553,7 +553,7 @@ class MainActivity : AppCompatActivity() {
         toast("Connexion...")
         scope.launch {
             try {
-                val a = XtreamApi(server, user, pass)
+                val a = XtreamApi(server, user, pass, applicationContext)
                 val ok = withContext(Dispatchers.IO) { a.login() }
                 if (ok) {
                     getSharedPreferences("xtream", Context.MODE_PRIVATE).edit()
@@ -855,19 +855,24 @@ class MainActivity : AppCompatActivity() {
         toast("Chargement...")
         scope.launch {
             try {
-                val result = withContext(Dispatchers.IO) {
+                val categories = withContext(Dispatchers.IO) {
                     when (mode) {
-                        "live" -> a.liveCategories() to a.live()
-                        "vod" -> a.vodCategories() to a.vod()
-                        else -> a.seriesCategories() to a.series()
+                        "live" -> a.liveCategories()
+                        "vod" -> a.vodCategories()
+                        else -> a.seriesCategories()
                     }
                 }
-                val categories = result.first
-                all = result.second
                 entries = listOf(CAT_FAV to "⭐ Favoris", CAT_ALL to "Tout") +
                     categories.map { it.id to it.name }
                 selected = 1
                 catList.adapter = catAdapter(entries.map { it.second }) { selected }
+                all = withContext(Dispatchers.IO) {
+                    when (mode) {
+                        "live" -> a.live()
+                        "vod" -> a.vod()
+                        else -> a.series()
+                    }
+                }
                 refresh()
                 toast("${all.size} éléments")
             } catch (e: Exception) {
