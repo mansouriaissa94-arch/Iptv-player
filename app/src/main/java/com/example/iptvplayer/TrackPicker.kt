@@ -3,6 +3,7 @@ package com.example.iptvplayer
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -14,6 +15,7 @@ import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
 import java.util.Locale
 
 object TrackPicker {
@@ -23,7 +25,7 @@ object TrackPicker {
     private val CYAN = Color.parseColor("#00E5FF")
     private val GRAY = Color.parseColor("#9AA0B4")
 
-    // Bouton 🌐 à poser sur le lecteur
+    // Bouton 🌐 seul
     fun button(activity: AppCompatActivity, player: ExoPlayer?): TextView {
         val d = activity.resources.displayMetrics.density
         return TextView(activity).apply {
@@ -37,6 +39,39 @@ object TrackPicker {
             setPadding((12 * d).toInt(), (6 * d).toInt(), (12 * d).toInt(), (6 * d).toInt())
             setOnClickListener { show(activity, player) }
         }
+    }
+
+    // Pose le bouton 🌐 en haut à droite du lecteur.
+    // En plein écran : caché, il apparaît quand on touche l'écran (barre de lecture)
+    // et se cache de nouveau avec elle.
+    fun attach(
+        activity: AppCompatActivity,
+        player: ExoPlayer?,
+        box: FrameLayout,
+        pv: PlayerView,
+        endMarginDp: Int,
+        isFullscreen: () -> Boolean
+    ): TextView {
+        val d = activity.resources.displayMetrics.density
+        val btn = button(activity, player)
+        val m = (8 * d).toInt()
+        box.addView(
+            btn,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.END
+            ).apply { setMargins(m, m, (endMarginDp * d).toInt(), m) }
+        )
+        btn.visibility = if (isFullscreen()) View.GONE else View.VISIBLE
+        pv.setControllerVisibilityListener(
+            PlayerView.ControllerVisibilityListener { visibility ->
+                btn.visibility =
+                    if (isFullscreen() && visibility != View.VISIBLE) View.GONE
+                    else View.VISIBLE
+            }
+        )
+        return btn
     }
 
     // Panneau de choix : langue audio et sous-titres
