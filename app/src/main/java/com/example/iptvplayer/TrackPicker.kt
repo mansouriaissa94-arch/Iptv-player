@@ -1,0 +1,189 @@
+package com.example.iptvplayer
+
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.exoplayer.ExoPlayer
+import java.util.Locale
+
+object TrackPicker {
+
+    private val CARD = Color.parseColor("#181C26")
+    private val LINE = Color.parseColor("#2C3347")
+    private val CYAN = Color.parseColor("#00E5FF")
+    private val GRAY = Color.parseColor("#9AA0B4")
+
+    // Bouton 🌐 à poser sur le lecteur
+    fun button(activity: AppCompatActivity, player: ExoPlayer?): TextView {
+        val d = activity.resources.displayMetrics.density
+        return TextView(activity).apply {
+            text = "🌐"
+            textSize = 20f
+            setTextColor(Color.WHITE)
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#99000000"))
+                cornerRadius = 8 * d
+            }
+            setPadding((12 * d).toInt(), (6 * d).toInt(), (12 * d).toInt(), (6 * d).toInt())
+            setOnClickListener { show(activity, player) }
+        }
+    }
+
+    // Panneau de choix : langue audio et sous-titres
+    fun show(activity: AppCompatActivity, player: ExoPlayer?) {
+        val p = player ?: return
+        val d = activity.resources.displayMetrics.density
+        fun dp(v: Int) = (v * d).toInt()
+
+        val groups = p.currentTracks.groups
+        val audio = groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+        val text = groups.filter { it.type == C.TRACK_TYPE_TEXT }
+        if (audio.isEmpty() && text.isEmpty()) {
+            Toast.makeText(activity, "Aucune piste disponible pour le moment", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val overlay = FrameLayout(activity)
+        fun close() {
+            (overlay.parent as? ViewGroup)?.removeView(overlay)
+        }
+        overlay.setBackgroundColor(Color.parseColor("#B3000000"))
+        overlay.setOnClickListener { close() }
+
+        val list = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(12), dp(18), dp(12))
+        }
+
+        fun title(t: String) = TextView(activity).apply {
+            this.text = t
+            textSize = 13f
+            setTextColor(GRAY)
+            letterSpacing = 0.15f
+            setPadding(0, dp(10), 0, dp(4))
+        }
+
+        fun note(t: String) = TextView(activity).apply {
+            this.text = t
+            textSize = 14f
+            setTextColor(GRAY)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+        }
+
+        fun row(label: String, selected: Boolean, onPick: () -> Unit) = TextView(activity).apply {
+            this.text = if (selected) "✓  $label" else label
+            textSize = 16f
+            setTextColor(if (selected) CYAN else Color.WHITE)
+            setPadding(if (selected) dp(8) else dp(30), dp(10), dp(8), dp(10))
+            setOnClickListener {
+                onPick()
+                close()
+            }
+        }
+
+        // ----- Langue audio -----
+        if (audio.isNotEmpty()) {
+            list.addView(title("LANGUE AUDIO"))
+            var n = 0
+            for (g in audio) {
+                for (i in 0 until g.length) {
+                    if (!g.isTrackSupported(i)) continue
+                    n++
+                    val label = nameOf(g.getTrackFormat(i), n, true)
+                    list.addView(row(label, g.isTrackSelected(i)) {
+                        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+                            .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
+                            .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, i))
+                            .build()
+                    })
+                }
+            }
+        }
+
+        // ----- Sous-titres -----
+        list.addView(title("SOUS-TITRES"))
+        if (text.isEmpty()) {
+            list.addView(note("Aucun sous-titre disponible pour cette vidéo"))
+        } else {
+            val anySelected = text.any { it.isSelected }
+            list.addView(row("Désactivés", !anySelected) {
+                p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                    .build()
+            })
+            var n = 0
+            for (g in text) {
+                for (i in 0 until g.length) {
+                    if (!g.isTrackSupported(i)) continue
+                    n++
+                    val label = nameOf(g.getTrackFormat(i), n, false)
+                    list.addView(row(label, g.isTrackSelected(i)) {
+                        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+                            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                            .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, i))
+                            .build()
+                    })
+                }
+            }
+        }
+
+        val panel = ScrollView(activity).apply {
+            background = GradientDrawable().apply {
+                setColor(CARD)
+                cornerRadius = 16 * d
+                setStroke(dp(1), LINE)
+            }
+            isClickable = true
+            addView(list)
+        }
+        overlay.addView(
+            panel,
+            FrameLayout.LayoutParams(dp(360), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER)
+                .apply { setMargins(dp(16), dp(16), dp(16), dp(16)) }
+        )
+        activity.addContentView(
+            overlay,
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+    }
+
+    // Nom lisible d'une piste : "Français", "Anglais (VO)", "Piste 2"...
+    private fun nameOf(f: Format, n: Int, isAudio: Boolean): String {
+        val lang = f.language
+        var langName = ""
+        if (!lang.isNullOrEmpty() && lang != "und") {
+            val dn = Locale.forLanguageTag(lang).getDisplayLanguage(Locale.FRENCH)
+            langName = if (dn.isBlank() || dn.equals(lang, true)) {
+                lang.uppercase()
+            } else {
+                dn.replaceFirstChar { it.uppercase() }
+            }
+        }
+        val label = f.label.orEmpty()
+        var base = when {
+            langName.isNotEmpty() && label.isNotBlank() && !label.equals(langName, true) ->
+                "$langName ($label)"
+            langName.isNotEmpty() -> langName
+            label.isNotBlank() -> label
+            else -> "Piste $n"
+        }
+        if (isAudio) {
+            if (f.channelCount == 6) base += " • 5.1"
+            else if (f.channelCount == 2) base += " • Stéréo"
+        }
+        return base
+    }
+}
