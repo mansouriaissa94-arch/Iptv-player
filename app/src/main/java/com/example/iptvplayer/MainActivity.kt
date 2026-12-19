@@ -1,26 +1,22 @@
 package com.example.iptvplayer
 
-import android.animation.TimeInterpolator
+import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.content.Context
-import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
-import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.PathMeasure
-import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Bundle
 import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.animation.AccelerateDecelerateInterpolator
+import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.widget.AbsListView
@@ -37,6 +33,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -146,110 +143,47 @@ class MainActivity : AppCompatActivity() {
         isAllCaps = false
     }
 
-    // ---------- Logo animé (dessin du triangle et de l'onde, avec lueur) ----------
+    // ---------- Plein écran : toute la place sauf la bande de l'encoche ----------
 
-    private inner class LogoView(ctx: Context) : View(ctx) {
-        var square = 0f
-        var tri = 0f
-        var wave = 0f
-        var halo = 0f
+    private fun setupEdgeToEdge() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        if (Build.VERSION.SDK_INT >= 28) {
+            val attrs = window.attributes
+            attrs.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER
+            window.attributes = attrs
+        }
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
+        window.setBackgroundDrawable(ColorDrawable(Color.BLACK))
+        immersive()
+    }
 
-        private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            color = CARD
-        }
-        private val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 3f
-            color = LINE
-        }
-        private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
-            shader = LinearGradient(30f, 30f, 130f, 130f, CYAN, ACCENT, Shader.TileMode.CLAMP)
-        }
-        private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = RadialGradient(
-                80f, 80f, 105f,
-                intArrayOf(
-                    Color.argb(150, 0, 229, 255),
-                    Color.argb(70, 124, 77, 255),
-                    Color.argb(0, 124, 77, 255)
-                ),
-                floatArrayOf(0.35f, 0.7f, 1f),
-                Shader.TileMode.CLAMP
+    private fun immersive() {
+        val c = WindowCompat.getInsetsController(window, window.decorView)
+        c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        c.hide(WindowInsetsCompat.Type.systemBars())
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) immersive()
+    }
+
+    // Affiche un écran : le fond couvre tout, le clavier ne cache pas le contenu
+    private fun setScreen(content: View, bg: Int = BG) {
+        (content.parent as? ViewGroup)?.removeView(content)
+        val frame = FrameLayout(this).apply { setBackgroundColor(bg) }
+        frame.addView(content, FrameLayout.LayoutParams(MATCH, MATCH))
+        ViewCompat.setOnApplyWindowInsetsListener(frame) { v, insets ->
+            val i = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime()
             )
+            v.setPadding(i.left, i.top, i.right, i.bottom)
+            insets
         }
-        private val triPath = Path().apply {
-            moveTo(54f, 36f)
-            lineTo(54f, 124f)
-            lineTo(128f, 80f)
-            close()
-        }
-        private val wavePath = Path().apply {
-            moveTo(22f, 98f)
-            cubicTo(36f, 98f, 40f, 58f, 56f, 58f)
-            cubicTo(72f, 58f, 72f, 114f, 88f, 114f)
-            cubicTo(104f, 114f, 104f, 54f, 120f, 54f)
-            cubicTo(136f, 54f, 134f, 72f, 142f, 68f)
-        }
-        private val triLen = PathMeasure(triPath, false).length
-        private val waveLen = PathMeasure(wavePath, false).length
-        private val part = Path()
-
-        private fun drawPartial(c: Canvas, path: Path, len: Float, progress: Float, w: Float) {
-            if (progress <= 0f) return
-            val target: Path
-            if (progress >= 1f) {
-                target = path
-            } else {
-                part.rewind()
-                PathMeasure(path, false).getSegment(0f, len * progress, part, true)
-                target = part
-            }
-            // Lueur serrée autour du trait, puis trait central net
-            val layers = arrayOf(
-                floatArrayOf(2.7f, 30f),
-                floatArrayOf(1.9f, 60f),
-                floatArrayOf(1.35f, 110f),
-                floatArrayOf(1.0f, 255f)
-            )
-            for (l in layers) {
-                linePaint.strokeWidth = w * l[0]
-                linePaint.alpha = l[1].toInt()
-                c.drawPath(target, linePaint)
-            }
-            linePaint.alpha = 255
-        }
-
-        override fun onDraw(canvas: Canvas) {
-            val s = width / 220f
-            canvas.save()
-            canvas.scale(s, s)
-            canvas.translate(30f, 30f)
-
-            if (halo > 0f) {
-                val a = if (halo < 0.5f) halo * 2f else 1f - (halo - 0.5f) * 1.2f
-                haloPaint.alpha = (255 * a.coerceIn(0f, 1f)).toInt()
-                canvas.drawCircle(80f, 80f, 105f, haloPaint)
-            }
-
-            if (square > 0f) {
-                canvas.save()
-                val sc = 0.5f + 0.5f * square
-                canvas.scale(sc, sc, 80f, 80f)
-                val a = (255 * (square * 1.5f).coerceAtMost(1f)).toInt()
-                bgPaint.alpha = a
-                edgePaint.alpha = a
-                canvas.drawRoundRect(2f, 2f, 158f, 158f, 38f, 38f, bgPaint)
-                canvas.drawRoundRect(2f, 2f, 158f, 158f, 38f, 38f, edgePaint)
-                canvas.restore()
-            }
-            drawPartial(canvas, triPath, triLen, tri, 6f)
-            drawPartial(canvas, wavePath, waveLen, wave, 5f)
-            canvas.restore()
-        }
+        setContentView(frame)
+        ViewCompat.requestApplyInsets(frame)
     }
 
     // ---------- Favoris et reprise ----------
@@ -428,17 +362,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun systemBars(hide: Boolean) {
-        val c = WindowCompat.getInsetsController(window, window.decorView)
-        c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        if (hide) c.hide(WindowInsetsCompat.Type.systemBars())
-        else c.show(WindowInsetsCompat.Type.systemBars())
-    }
-
     // ---------- Cycle de vie ----------
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        setupEdgeToEdge()
         val exo = ExoPlayer.Builder(this).build()
         exo.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
@@ -455,55 +383,67 @@ class MainActivity : AppCompatActivity() {
         showSplash()
     }
 
-    // ---------- Animation de démarrage ----------
+    // ---------- Animation de démarrage (photo d'origine) ----------
 
     private fun showSplash() {
         onBack = null
-        systemBars(true)
 
-        val logo = LogoView(this)
-        val title = gradientTitle("NUVEX", 40f)
-        val subtitle = label("IPTV PLAYER", 16f, GRAY).apply { letterSpacing = 0.35f }
-        val tagline = label("Le flux, sans friction.", 14f, GRAY)
+        val halo = View(this).apply {
+            background = GradientDrawable().apply {
+                setGradientType(GradientDrawable.RADIAL_GRADIENT)
+                setGradientRadius(dp(100).toFloat())
+                setColors(
+                    intArrayOf(
+                        Color.argb(160, 0, 229, 255),
+                        Color.argb(80, 124, 77, 255),
+                        Color.argb(0, 124, 77, 255)
+                    )
+                )
+            }
+            alpha = 0f
+        }
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.nuvex_icon)
+            alpha = 0f
+            scaleX = 0.6f
+            scaleY = 0.6f
+        }
+        val logoBox = FrameLayout(this).apply {
+            clipChildren = false
+            addView(halo, FrameLayout.LayoutParams(dp(200), dp(200), Gravity.CENTER))
+            addView(logo, FrameLayout.LayoutParams(dp(120), dp(120), Gravity.CENTER))
+        }
+        val title = gradientTitle("NUVEX", 36f)
+        val subtitle = label("IPTV PLAYER", 15f, GRAY).apply { letterSpacing = 0.35f }
+        val tagline = label("Le flux, sans friction.", 13f, GRAY)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             clipChildren = false
-            setBackgroundColor(BG)
-            addView(logo, lp(dp(192), dp(192), 0f, 0))
-            addView(title, lp(WRAP, WRAP, 0f, 0).apply { topMargin = dp(2) })
+            addView(logoBox, lp(dp(200), dp(200), 0f, 0))
+            addView(title, lp(WRAP, WRAP, 0f, 0))
             addView(subtitle, lp(WRAP, WRAP, 0f, 0))
-            addView(tagline, lp(WRAP, WRAP, 0f, 0).apply { topMargin = dp(10) })
+            addView(tagline, lp(WRAP, WRAP, 0f, 0).apply { topMargin = dp(8) })
         }
-        setContentView(root)
+        setScreen(root)
 
-        val animators = mutableListOf<ValueAnimator>()
+        // 1) le logo apparaît en grossissant
+        logo.animate()
+            .alpha(1f).scaleX(1f).scaleY(1f)
+            .setDuration(700)
+            .setInterpolator(OvershootInterpolator(1.3f))
+            .start()
 
-        fun go(
-            startDelayMs: Long,
-            durMs: Long,
-            interp: TimeInterpolator,
-            onValue: (Float) -> Unit
-        ) {
-            val va = ValueAnimator.ofFloat(0f, 1f).apply {
-                startDelay = startDelayMs
-                duration = durMs
-                interpolator = interp
-                addUpdateListener {
-                    onValue(it.animatedValue as Float)
-                    logo.invalidate()
-                }
-            }
-            animators.add(va)
-            va.start()
+        // 2) la lueur apparaît derrière, puis pulse
+        halo.animate().alpha(1f).setStartDelay(500).setDuration(600).start()
+        val pulse: ValueAnimator = ObjectAnimator.ofFloat(halo, "alpha", 1f, 0.45f).apply {
+            startDelay = 1100
+            duration = 700
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.REVERSE
+            start()
         }
-
-        // 1) le carré, 2) le triangle, 3) l'onde, puis la lueur qui pulse
-        go(0, 400, OvershootInterpolator(1.4f)) { logo.square = it }
-        go(300, 400, AccelerateDecelerateInterpolator()) { logo.tri = it }
-        go(650, 400, AccelerateDecelerateInterpolator()) { logo.wave = it }
-        go(900, 700, DecelerateInterpolator()) { logo.halo = it }
 
         fun slideIn(v: View, startDelay: Long) {
             v.alpha = 0f
@@ -515,18 +455,19 @@ class MainActivity : AppCompatActivity() {
                 .setInterpolator(DecelerateInterpolator())
                 .start()
         }
-        // 4) le titre, 5) le sous-titre, 6) le slogan
-        slideIn(title, 1000)
-        slideIn(subtitle, 1200)
-        slideIn(tagline, 1400)
+        // 3) le titre, 4) le sous-titre, 5) le slogan
+        slideIn(title, 900)
+        slideIn(subtitle, 1100)
+        slideIn(tagline, 1300)
 
         splashJob = scope.launch {
             delay(2400)
+            pulse.cancel()
             showLogin(true)
         }
         root.setOnClickListener {
             splashJob?.cancel()
-            animators.forEach { it.cancel() }
+            pulse.cancel()
             showLogin(true)
         }
     }
@@ -535,7 +476,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun showLogin(auto: Boolean) {
         onBack = null
-        systemBars(false)
         stopPlayback()
         val prefs = getSharedPreferences("xtream", Context.MODE_PRIVATE)
         val savedName = prefs.getString("name", "") ?: ""
@@ -593,7 +533,6 @@ class MainActivity : AppCompatActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(BG)
             addView(left, lp(0, MATCH, 1f, 0))
             addView(
                 divider,
@@ -602,7 +541,7 @@ class MainActivity : AppCompatActivity() {
             addView(right, lp(0, MATCH, 1f, 0))
             alpha = 0f
         }
-        setContentView(root)
+        setScreen(root)
         root.animate().alpha(1f).setDuration(400).start()
 
         if (auto && savedServer.isNotEmpty() && savedUser.isNotEmpty() && savedPass.isNotEmpty()) {
@@ -643,7 +582,6 @@ class MainActivity : AppCompatActivity() {
     private fun showHome() {
         stopPlayback()
         onBack = null
-        systemBars(false)
 
         val name = (getSharedPreferences("xtream", Context.MODE_PRIVATE)
             .getString("name", "") ?: "").trim()
@@ -670,13 +608,12 @@ class MainActivity : AppCompatActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(BG)
             setPadding(dp(24), dp(16), dp(24), dp(16))
             addView(label(greeting, 20f), lp(WRAP, WRAP, 0f, 6))
             addView(row, lp(MATCH, 0, 1f))
             addView(logout, lp(WRAP, WRAP, 0f, 6))
         }
-        setContentView(root)
+        setScreen(root)
     }
 
     // ---------- Section : TV, Films, Séries ----------
@@ -803,7 +740,6 @@ class MainActivity : AppCompatActivity() {
         }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(BG)
             setPadding(dp(8), dp(8), dp(8), dp(8))
             addView(col1, lp(0, MATCH, 3f, 2))
             if (playerBox != null) {
@@ -821,7 +757,6 @@ class MainActivity : AppCompatActivity() {
             val pad = if (on) 0 else dp(8)
             root.setPadding(pad, pad, pad, pad)
             fsButton.text = if (on) "✕" else "⛶"
-            systemBars(on)
         }
 
         fun goBack() {
@@ -839,8 +774,7 @@ class MainActivity : AppCompatActivity() {
             stopPlayback()
             openPv?.player = null
             openPv = null
-            systemBars(false)
-            setContentView(root)
+            setScreen(root)
             onBack = sectionBack
             refresh()
         }
@@ -860,7 +794,6 @@ class MainActivity : AppCompatActivity() {
                 setOnClickListener { closePlayer() }
             }
             val box = FrameLayout(this).apply {
-                setBackgroundColor(Color.BLACK)
                 addView(pv, FrameLayout.LayoutParams(MATCH, MATCH))
                 addView(
                     closeBtn,
@@ -869,8 +802,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 )
             }
-            systemBars(true)
-            setContentView(box)
+            setScreen(box, Color.BLACK)
             onBack = { closePlayer() }
             play(url, key)
         }
@@ -917,7 +849,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        setContentView(root)
+        setScreen(root)
         onBack = sectionBack
 
         toast("Chargement...")
