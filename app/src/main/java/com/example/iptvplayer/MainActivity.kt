@@ -10,17 +10,17 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.AdapterView
+import android.widget.AbsListView
 import android.widget.ArrayAdapter
 import android.widget.BaseAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.GridView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.ScrollView
-import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -38,25 +38,35 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : AppCompatActivity() {
 
-    private class Holder(val img: ImageView, val name: TextView, val sub: TextView)
+    private class Holder(
+        val img: ImageView,
+        val name: TextView,
+        val sub: TextView,
+        val star: TextView
+    )
 
     private val scope: CoroutineScope = MainScope()
     private var player: ExoPlayer? = null
     private var api: XtreamApi? = null
     private var onBack: (() -> Unit)? = null
+    private var currentKey: String? = null
 
     private val BG = Color.parseColor("#0F1117")
     private val CARD = Color.parseColor("#1C2030")
     private val CARD2 = Color.parseColor("#2A3045")
     private val ACCENT = Color.parseColor("#E50914")
     private val GRAY = Color.parseColor("#9AA0B4")
+    private val GOLD = Color.parseColor("#FFC107")
     private val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
     private val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
+    private val CAT_ALL = "__all__"
+    private val CAT_FAV = "__fav__"
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -100,27 +110,70 @@ class MainActivity : AppCompatActivity() {
         isAllCaps = false
     }
 
-    private fun darkAdapter(data: List<String>) =
+    // ---------- Favoris et reprise ----------
+
+    private fun isFavorite(key: String): Boolean =
+        getSharedPreferences("fav", Context.MODE_PRIVATE)
+            .getStringSet("set", null)?.contains(key) == true
+
+    private fun toggleFav(key: String) {
+        val prefs = getSharedPreferences("fav", Context.MODE_PRIVATE)
+        val s = prefs.getStringSet("set", null)?.toMutableSet() ?: mutableSetOf()
+        if (!s.remove(key)) s.add(key)
+        prefs.edit().putStringSet("set", s).apply()
+    }
+
+    private fun resumeText(key: String): String {
+        val pos = getSharedPreferences("resume", Context.MODE_PRIVATE).getLong(key, 0L)
+        if (pos < 10000) return ""
+        val s = pos / 1000
+        val h = s / 3600
+        val m = (s % 3600) / 60
+        val sec = s % 60
+        val t = if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
+        return "▶ Reprise à $t"
+    }
+
+    private fun saveProgress() {
+        val key = currentKey ?: return
+        val p = player ?: return
+        val dur = p.duration
+        val pos = p.currentPosition
+        if (dur <= 0) return
+        val e = getSharedPreferences("resume", Context.MODE_PRIVATE).edit()
+        if (pos > dur - 30000) e.remove(key) else if (pos > 10000) e.putLong(key, pos)
+        e.apply()
+    }
+
+    private fun stopPlayback() {
+        saveProgress()
+        currentKey = null
+        player?.stop()
+    }
+
+    // ---------- Adaptateurs ----------
+
+    private fun catAdapter(data: List<String>, sel: () -> Int) =
         object : ArrayAdapter<String>(this@MainActivity, android.R.layout.simple_list_item_1, data) {
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
                 val v = super.getView(position, convertView, parent) as TextView
                 v.setTextColor(Color.WHITE)
-                v.textSize = 15f
-                return v
-            }
-
-            override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
-                val v = super.getDropDownView(position, convertView, parent) as TextView
-                v.setTextColor(Color.WHITE)
-                v.setBackgroundColor(CARD)
+                v.textSize = 14f
+                v.maxLines = 2
+                v.background = round(if (position == sel()) ACCENT else CARD, 8)
+                v.setPadding(dp(12), dp(10), dp(12), dp(10))
                 return v
             }
         }
 
     private fun itemAdapter(
         items: List<XItem>,
-        cats: Map<String, String>,
-        poster: Boolean
+        asGrid: Boolean,
+        crop: Boolean,
+        showStar: Boolean,
+        favCheck: (XItem) -> Boolean,
+        onStar: (XItem) -> Unit,
+        subOf: (XItem) -> String
     ): BaseAdapter = object : BaseAdapter() {
         override fun getCount() = items.size
         override fun getItem(position: Int) = items[position]
@@ -130,47 +183,74 @@ class MainActivity : AppCompatActivity() {
             val holder: Holder
             val view: View
             if (convertView == null) {
-                val img = ImageView(this@MainActivity).apply {
-                    scaleType = if (poster) ImageView.ScaleType.CENTER_CROP
+                val ctx = this@MainActivity
+                val img = ImageView(ctx).apply {
+                    scaleType = if (crop) ImageView.ScaleType.CENTER_CROP
                     else ImageView.ScaleType.CENTER_INSIDE
                     background = round(CARD2, 8)
                     clipToOutline = true
                 }
-                val name = TextView(this@MainActivity).apply {
-                    textSize = 15f
+                val name = TextView(ctx).apply {
+                    textSize = if (asGrid) 12f else 15f
                     setTextColor(Color.WHITE)
                     maxLines = 2
                     ellipsize = TextUtils.TruncateAt.END
                 }
-                val sub = TextView(this@MainActivity).apply {
-                    textSize = 12f
-                    setTextColor(GRAY)
+                val sub = TextView(ctx).apply {
+                    textSize = 11f
+                    setTextColor(GOLD)
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
                 }
-                val texts = LinearLayout(this@MainActivity).apply {
-                    orientation = LinearLayout.VERTICAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    addView(name)
-                    addView(sub)
+                val star = TextView(ctx).apply {
+                    textSize = 22f
+                    setPadding(dp(8), dp(2), dp(8), dp(2))
+                    background = round(Color.parseColor("#99000000"), 14)
+                    visibility = if (showStar) View.VISIBLE else View.GONE
                 }
-                val imgW = if (poster) dp(48) else dp(56)
-                val imgH = if (poster) dp(68) else dp(56)
-                val row = LinearLayout(this@MainActivity).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    background = round(CARD, 10)
-                    setPadding(dp(8), dp(6), dp(8), dp(6))
-                    addView(img, lp(imgW, imgH, 0f, 0))
-                    addView(texts, lp(0, WRAP, 1f, 0).apply { leftMargin = dp(10) })
+                val built: View
+                if (asGrid) {
+                    val posterBox = FrameLayout(ctx).apply {
+                        addView(img, FrameLayout.LayoutParams(MATCH, MATCH))
+                        addView(
+                            star,
+                            FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply {
+                                setMargins(dp(4), dp(4), dp(4), dp(4))
+                            }
+                        )
+                    }
+                    built = LinearLayout(ctx).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(4), dp(4), dp(4), dp(4))
+                        addView(posterBox, LinearLayout.LayoutParams(MATCH, dp(160)))
+                        addView(name, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(4) })
+                        addView(sub, lp(MATCH, WRAP, 0f, 0))
+                    }
+                } else {
+                    val texts = LinearLayout(ctx).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        addView(name)
+                        addView(sub)
+                    }
+                    val imgW = if (crop) dp(80) else dp(56)
+                    val row = LinearLayout(ctx).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        background = round(CARD, 10)
+                        setPadding(dp(8), dp(6), dp(8), dp(6))
+                        addView(img, lp(imgW, dp(56), 0f, 0))
+                        addView(texts, lp(0, WRAP, 1f, 0).apply { leftMargin = dp(10) })
+                        addView(star, lp(WRAP, WRAP, 0f, 0))
+                    }
+                    built = FrameLayout(ctx).apply {
+                        setPadding(dp(2), dp(3), dp(2), dp(3))
+                        addView(row, FrameLayout.LayoutParams(MATCH, WRAP))
+                    }
                 }
-                val wrapper = FrameLayout(this@MainActivity).apply {
-                    setPadding(dp(2), dp(3), dp(2), dp(3))
-                    addView(row, FrameLayout.LayoutParams(MATCH, WRAP))
-                }
-                holder = Holder(img, name, sub)
-                wrapper.tag = holder
-                view = wrapper
+                holder = Holder(img, name, sub, star)
+                built.tag = holder
+                view = built
             } else {
                 view = convertView
                 holder = convertView.tag as Holder
@@ -178,9 +258,19 @@ class MainActivity : AppCompatActivity() {
 
             val item = items[position]
             holder.name.text = item.name
-            val catName = cats[item.categoryId ?: ""] ?: ""
-            holder.sub.text = catName
-            holder.sub.visibility = if (catName.isEmpty()) View.GONE else View.VISIBLE
+            val s = subOf(item)
+            holder.sub.text = s
+            holder.sub.visibility = if (s.isEmpty()) View.GONE else View.VISIBLE
+
+            val fav = favCheck(item)
+            holder.star.text = if (fav) "★" else "☆"
+            holder.star.setTextColor(if (fav) GOLD else Color.WHITE)
+            holder.star.setOnClickListener {
+                onStar(item)
+                val now = favCheck(item)
+                holder.star.text = if (now) "★" else "☆"
+                holder.star.setTextColor(if (now) GOLD else Color.WHITE)
+            }
 
             val icon = item.icon
             if (icon.isNullOrBlank()) {
@@ -203,6 +293,8 @@ class MainActivity : AppCompatActivity() {
         else c.show(WindowInsetsCompat.Type.systemBars())
     }
 
+    // ---------- Cycle de vie ----------
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val exo = ExoPlayer.Builder(this).build()
@@ -212,13 +304,19 @@ class MainActivity : AppCompatActivity() {
             }
         })
         player = exo
+        scope.launch {
+            while (true) {
+                delay(5000)
+                saveProgress()
+            }
+        }
         showLogin(true)
     }
 
     private fun showLogin(auto: Boolean) {
         onBack = null
         systemBars(false)
-        player?.stop()
+        stopPlayback()
         val prefs = getSharedPreferences("xtream", Context.MODE_PRIVATE)
         val savedServer = prefs.getString("server", "") ?: ""
         val savedUser = prefs.getString("user", "") ?: ""
@@ -282,7 +380,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showHome() {
-        player?.stop()
+        stopPlayback()
         onBack = null
         systemBars(false)
 
@@ -315,35 +413,52 @@ class MainActivity : AppCompatActivity() {
         setContentView(root)
     }
 
+    // ---------- Section : TV, Films, Séries ----------
+
     private fun showSection(mode: String) {
         val a = api ?: return
+        val live = mode == "live"
         val title = when (mode) {
             "live" -> "TV en direct"
             "vod" -> "Films"
             else -> "Séries"
         }
 
-        var categories: List<XCategory> = emptyList()
-        var catNames: Map<String, String> = emptyMap()
+        var entries: List<Pair<String, String>> =
+            listOf(CAT_FAV to "⭐ Favoris", CAT_ALL to "Tout")
+        var selected = 1
         var all: List<XItem> = emptyList()
+        var episodes: List<XItem> = emptyList()
         var shown: List<XItem> = emptyList()
         var inEpisodes = false
-        var catId: String? = null
+        var seriesName = ""
         var fullscreen = false
+        var openPv: PlayerView? = null
+        var sectionBack: () -> Unit = {}
 
         val back = button("←", CARD)
-        val search = field("Rechercher...")
-        val spinner = Spinner(this).apply {
-            background = round(CARD, 10)
-            setPadding(dp(8), dp(8), dp(8), dp(8))
+        val titleView = label(title, 18f).apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
         }
-        val list = ListView(this).apply {
-            divider = null
+        val search = field("Rechercher...")
+        val catList = ListView(this).apply {
+            divider = ColorDrawable(Color.TRANSPARENT)
+            dividerHeight = dp(4)
             setSelector(android.R.color.transparent)
         }
-        val playerView = PlayerView(this).apply {
-            player = this@MainActivity.player
-            setBackgroundColor(Color.BLACK)
+        val grid: GridView? = if (live) null else GridView(this).apply {
+            numColumns = GridView.AUTO_FIT
+            columnWidth = dp(110)
+            stretchMode = GridView.STRETCH_COLUMN_WIDTH
+            horizontalSpacing = dp(6)
+            verticalSpacing = dp(6)
+            setSelector(android.R.color.transparent)
+        }
+        val itemsView: AbsListView = grid ?: ListView(this).apply {
+            divider = ColorDrawable(Color.TRANSPARENT)
+            dividerHeight = dp(4)
+            setSelector(android.R.color.transparent)
         }
         val fsButton = TextView(this).apply {
             text = "⛶"
@@ -352,88 +467,93 @@ class MainActivity : AppCompatActivity() {
             background = round(Color.parseColor("#99000000"), 8)
             setPadding(dp(12), dp(6), dp(12), dp(6))
         }
-        val playerBox = FrameLayout(this).apply {
-            addView(playerView, FrameLayout.LayoutParams(MATCH, MATCH))
-            addView(
-                fsButton,
-                FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply {
-                    setMargins(dp(8), dp(8), dp(8), dp(8))
-                }
-            )
-        }
+        val playerBox: FrameLayout? = if (live) {
+            val pv = PlayerView(this).apply {
+                player = this@MainActivity.player
+                setBackgroundColor(Color.BLACK)
+            }
+            FrameLayout(this).apply {
+                addView(pv, FrameLayout.LayoutParams(MATCH, MATCH))
+                addView(
+                    fsButton,
+                    FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply {
+                        setMargins(dp(8), dp(8), dp(8), dp(8))
+                    }
+                )
+            }
+        } else null
 
         fun refresh() {
             val q = search.text.toString().trim()
-            shown = all.filter {
-                (catId == null || it.categoryId == catId) &&
-                    (q.isEmpty() || it.name.contains(q, true))
+            val cid = entries[selected].first
+            val base = if (inEpisodes) episodes else all
+            shown = base.filter {
+                val inCat = when {
+                    inEpisodes -> true
+                    cid == CAT_ALL -> true
+                    cid == CAT_FAV -> isFavorite("$mode:${it.id}")
+                    else -> it.categoryId == cid
+                }
+                inCat && (q.isEmpty() || it.name.contains(q, true))
             }
-            list.adapter = itemAdapter(shown, catNames, mode != "live")
-        }
-
-        search.doAfterTextChanged { if (!inEpisodes) refresh() }
-
-        spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
-                catId = if (pos == 0) null else categories[pos - 1].id
-                if (!inEpisodes) refresh()
-            }
-
-            override fun onNothingSelected(p: AdapterView<*>?) {}
-        }
-
-        list.setOnItemClickListener { _, _, pos, _ ->
-            val item = shown[pos]
-            when {
-                mode == "live" -> play(a.liveUrl(item.id))
-                mode == "vod" -> play(a.movieUrl(item.id, item.ext))
-                inEpisodes -> play(a.episodeUrl(item.id, item.ext))
-                else -> scope.launch {
-                    try {
-                        toast("Chargement des épisodes...")
-                        val eps = withContext(Dispatchers.IO) { a.episodes(item.id) }
-                        if (eps.isEmpty()) {
-                            toast("Aucun épisode trouvé")
-                        } else {
-                            inEpisodes = true
-                            shown = eps
-                            list.adapter = itemAdapter(eps, emptyMap(), false)
-                        }
-                    } catch (e: Exception) {
-                        toast("Erreur : ${e.message}")
+            titleView.text = if (inEpisodes) seriesName else title
+            grid?.numColumns = if (inEpisodes) 1 else GridView.AUTO_FIT
+            val adapter = itemAdapter(
+                shown,
+                asGrid = !live && !inEpisodes,
+                crop = !live,
+                showStar = !inEpisodes,
+                favCheck = { isFavorite("$mode:${it.id}") },
+                onStar = { item ->
+                    toggleFav("$mode:${item.id}")
+                    if (!inEpisodes && entries[selected].first == CAT_FAV) refresh()
+                },
+                subOf = { item ->
+                    when {
+                        inEpisodes -> resumeText("ep:${item.id}")
+                        mode == "vod" -> resumeText("vod:${item.id}")
+                        else -> ""
                     }
                 }
-            }
+            )
+            itemsView.setAdapter(adapter)
         }
 
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(back, lp(dp(52), WRAP, 0f, 4))
-            addView(label(title, 18f), lp(WRAP, WRAP, 0f, 6))
+            addView(titleView, lp(0, WRAP, 1f, 6))
         }
-        val left = LinearLayout(this).apply {
+        val col1 = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(header)
+            addView(catList, lp(MATCH, 0, 1f, 4))
+        }
+        val col2 = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             addView(search, lp(MATCH, WRAP, 0f, 4))
-            addView(spinner, lp(MATCH, WRAP, 0f, 4))
-            addView(list, lp(MATCH, 0, 1f, 4))
+            addView(itemsView, lp(MATCH, 0, 1f, 4))
         }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(BG)
             setPadding(dp(8), dp(8), dp(8), dp(8))
-            addView(left, lp(0, MATCH, 4f))
-            addView(playerBox, lp(0, MATCH, 5f, 4))
+            addView(col1, lp(0, MATCH, 3f, 2))
+            if (playerBox != null) {
+                addView(col2, lp(0, MATCH, 4f, 2))
+                addView(playerBox, lp(0, MATCH, 5f, 4))
+            } else {
+                addView(col2, lp(0, MATCH, 9f, 2))
+            }
         }
 
         fun setFullscreen(on: Boolean) {
             fullscreen = on
-            left.visibility = if (on) View.GONE else View.VISIBLE
-            root.setPadding(
-                if (on) 0 else dp(8), if (on) 0 else dp(8),
-                if (on) 0 else dp(8), if (on) 0 else dp(8)
-            )
+            col1.visibility = if (on) View.GONE else View.VISIBLE
+            col2.visibility = if (on) View.GONE else View.VISIBLE
+            val pad = if (on) 0 else dp(8)
+            root.setPadding(pad, pad, pad, pad)
             fsButton.text = if (on) "✕" else "⛶"
             systemBars(on)
         }
@@ -449,11 +569,90 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        fsButton.setOnClickListener { setFullscreen(!fullscreen) }
+        fun closePlayer() {
+            stopPlayback()
+            openPv?.player = null
+            openPv = null
+            systemBars(false)
+            setContentView(root)
+            onBack = sectionBack
+            refresh()
+        }
+
+        fun openPlayer(url: String, key: String) {
+            val pv = PlayerView(this).apply {
+                player = this@MainActivity.player
+                setBackgroundColor(Color.BLACK)
+            }
+            openPv = pv
+            val closeBtn = TextView(this).apply {
+                text = "←"
+                textSize = 22f
+                setTextColor(Color.WHITE)
+                background = round(Color.parseColor("#99000000"), 8)
+                setPadding(dp(14), dp(6), dp(14), dp(6))
+                setOnClickListener { closePlayer() }
+            }
+            val box = FrameLayout(this).apply {
+                setBackgroundColor(Color.BLACK)
+                addView(pv, FrameLayout.LayoutParams(MATCH, MATCH))
+                addView(
+                    closeBtn,
+                    FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START).apply {
+                        setMargins(dp(8), dp(8), dp(8), dp(8))
+                    }
+                )
+            }
+            systemBars(true)
+            setContentView(box)
+            onBack = { closePlayer() }
+            play(url, key)
+        }
+
+        sectionBack = { goBack() }
         back.setOnClickListener { goBack() }
-        onBack = { goBack() }
+        fsButton.setOnClickListener { setFullscreen(!fullscreen) }
+        search.doAfterTextChanged { refresh() }
+
+        catList.setOnItemClickListener { _, _, pos, _ ->
+            selected = pos
+            inEpisodes = false
+            (catList.adapter as BaseAdapter).notifyDataSetChanged()
+            refresh()
+            if (entries[pos].first == CAT_FAV && shown.isEmpty()) {
+                toast("Aucun favori : touchez l'étoile ☆ sur un élément")
+            }
+        }
+
+        itemsView.setOnItemClickListener { _, _, pos, _ ->
+            if (pos < shown.size) {
+                val item = shown[pos]
+                when {
+                    live -> play(a.liveUrl(item.id), null)
+                    inEpisodes -> openPlayer(a.episodeUrl(item.id, item.ext), "ep:${item.id}")
+                    mode == "vod" -> openPlayer(a.movieUrl(item.id, item.ext), "vod:${item.id}")
+                    else -> scope.launch {
+                        try {
+                            toast("Chargement des épisodes...")
+                            val eps = withContext(Dispatchers.IO) { a.episodes(item.id) }
+                            if (eps.isEmpty()) {
+                                toast("Aucun épisode trouvé")
+                            } else {
+                                episodes = eps
+                                seriesName = item.name
+                                inEpisodes = true
+                                refresh()
+                            }
+                        } catch (e: Exception) {
+                            toast("Erreur : ${e.message}")
+                        }
+                    }
+                }
+            }
+        }
 
         setContentView(root)
+        onBack = sectionBack
 
         toast("Chargement...")
         scope.launch {
@@ -465,12 +664,12 @@ class MainActivity : AppCompatActivity() {
                         else -> a.seriesCategories() to a.series()
                     }
                 }
-                categories = result.first
-                catNames = categories.associate { it.id to it.name }
+                val categories = result.first
                 all = result.second
-                spinner.adapter = darkAdapter(
-                    listOf("Toutes les catégories") + categories.map { it.name }
-                )
+                entries = listOf(CAT_FAV to "⭐ Favoris", CAT_ALL to "Tout") +
+                    categories.map { it.id to it.name }
+                selected = 1
+                catList.adapter = catAdapter(entries.map { it.second }) { selected }
                 refresh()
                 toast("${all.size} éléments")
             } catch (e: Exception) {
@@ -479,9 +678,14 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun play(url: String) {
+    private fun play(url: String, key: String?) {
         val p = player ?: return
-        p.setMediaItem(MediaItem.fromUri(url))
+        saveProgress()
+        currentKey = key
+        val start = if (key != null) {
+            getSharedPreferences("resume", Context.MODE_PRIVATE).getLong(key, 0L)
+        } else 0L
+        p.setMediaItem(MediaItem.fromUri(url), if (start > 10000) start else 0L)
         p.prepare()
         p.play()
     }
@@ -498,11 +702,13 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
+        saveProgress()
         player?.pause()
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        saveProgress()
         player?.release()
         player = null
         scope.cancel()
