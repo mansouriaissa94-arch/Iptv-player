@@ -531,66 +531,88 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // ---------- Connexion ----------
+    // ---------- Connexion : logo à gauche, identifiants à droite ----------
 
     private fun showLogin(auto: Boolean) {
         onBack = null
         systemBars(false)
         stopPlayback()
         val prefs = getSharedPreferences("xtream", Context.MODE_PRIVATE)
+        val savedName = prefs.getString("name", "") ?: ""
         val savedServer = prefs.getString("server", "") ?: ""
         val savedUser = prefs.getString("user", "") ?: ""
         val savedPass = prefs.getString("pass", "") ?: ""
 
+        val nameField = field("NOM", savedName).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
+        }
         val server = field("Serveur (http://adresse:port)", savedServer)
         val user = field("Nom d'utilisateur", savedUser)
         val pass = field("Mot de passe", savedPass, true)
         val btn = button("Se connecter")
         btn.setOnClickListener {
-            connect(server.text.toString(), user.text.toString(), pass.text.toString())
+            connect(
+                nameField.text.toString(),
+                server.text.toString(),
+                user.text.toString(),
+                pass.text.toString()
+            )
         }
 
+        // Moitié gauche : logo, nom, slogan
         val logo = ImageView(this).apply { setImageResource(R.drawable.nuvex_icon) }
-        val titles = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
-            addView(gradientTitle("NUVEX", 26f))
-            addView(label("IPTV PLAYER", 12f, GRAY).apply { letterSpacing = 0.3f })
-        }
-        val brand = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            addView(logo, lp(dp(56), dp(56), 0f, 0))
-            addView(titles, lp(WRAP, WRAP, 0f, 0).apply { leftMargin = dp(12) })
-        }
-
-        val box = LinearLayout(this).apply {
+        val left = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(120), dp(16), dp(120), dp(16))
-            addView(brand, lp(WRAP, WRAP, 0f, 8))
+            addView(logo, lp(dp(120), dp(120), 0f, 0))
+            addView(gradientTitle("NUVEX", 34f), lp(WRAP, WRAP, 0f, 0).apply { topMargin = dp(10) })
+            addView(label("IPTV PLAYER", 14f, GRAY).apply { letterSpacing = 0.35f })
+            addView(
+                label("Le flux, sans friction.", 13f, GRAY),
+                lp(WRAP, WRAP, 0f, 0).apply { topMargin = dp(8) }
+            )
+        }
+
+        // Moitié droite : identifiants
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(40), dp(16), dp(40), dp(16))
+            addView(label("Connexion", 22f), lp(WRAP, WRAP, 0f, 6))
+            addView(nameField, lp(MATCH, WRAP, 0f, 6))
             addView(server, lp(MATCH, WRAP, 0f, 6))
             addView(user, lp(MATCH, WRAP, 0f, 6))
             addView(pass, lp(MATCH, WRAP, 0f, 6))
             addView(btn, lp(MATCH, WRAP, 0f, 6))
+        }
+        val right = ScrollView(this).apply {
+            isFillViewport = true
+            addView(form, ViewGroup.LayoutParams(MATCH, MATCH))
+        }
+        val divider = View(this).apply { setBackgroundColor(LINE) }
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(BG)
+            addView(left, lp(0, MATCH, 1f, 0))
+            addView(
+                divider,
+                lp(dp(1), MATCH, 0f, 0).apply { setMargins(0, dp(32), 0, dp(32)) }
+            )
+            addView(right, lp(0, MATCH, 1f, 0))
             alpha = 0f
         }
-        val scroll = ScrollView(this).apply {
-            setBackgroundColor(BG)
-            isFillViewport = true
-            addView(box, ViewGroup.LayoutParams(MATCH, MATCH))
-        }
-        setContentView(scroll)
-        box.animate().alpha(1f).setDuration(400).start()
+        setContentView(root)
+        root.animate().alpha(1f).setDuration(400).start()
 
         if (auto && savedServer.isNotEmpty() && savedUser.isNotEmpty() && savedPass.isNotEmpty()) {
-            connect(savedServer, savedUser, savedPass)
+            connect(savedName, savedServer, savedUser, savedPass)
         }
     }
 
-    private fun connect(server: String, user: String, pass: String) {
+    private fun connect(name: String, server: String, user: String, pass: String) {
         if (server.isBlank() || user.isBlank() || pass.isBlank()) {
-            toast("Remplissez les 3 champs")
+            toast("Remplissez le serveur, l'utilisateur et le mot de passe")
             return
         }
         toast("Connexion...")
@@ -600,6 +622,7 @@ class MainActivity : AppCompatActivity() {
                 val ok = withContext(Dispatchers.IO) { a.login() }
                 if (ok) {
                     getSharedPreferences("xtream", Context.MODE_PRIVATE).edit()
+                        .putString("name", name.trim())
                         .putString("server", server.trim())
                         .putString("user", user.trim())
                         .putString("pass", pass.trim())
@@ -622,8 +645,13 @@ class MainActivity : AppCompatActivity() {
         onBack = null
         systemBars(false)
 
-        fun card(emoji: String, name: String, mode: String) = TextView(this).apply {
-            text = "$emoji\n$name"
+        val name = (getSharedPreferences("xtream", Context.MODE_PRIVATE)
+            .getString("name", "") ?: "").trim()
+        val greeting = if (name.isEmpty()) "Que voulez-vous regarder ?"
+        else "Bonjour $name, que voulez-vous regarder ?"
+
+        fun card(emoji: String, title: String, mode: String) = TextView(this).apply {
+            text = "$emoji\n$title"
             textSize = 22f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
@@ -644,7 +672,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(BG)
             setPadding(dp(24), dp(16), dp(24), dp(16))
-            addView(label("Que voulez-vous regarder ?", 20f), lp(WRAP, WRAP, 0f, 6))
+            addView(label(greeting, 20f), lp(WRAP, WRAP, 0f, 6))
             addView(row, lp(MATCH, 0, 1f))
             addView(logout, lp(WRAP, WRAP, 0f, 6))
         }
