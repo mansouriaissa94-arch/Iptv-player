@@ -1,7 +1,16 @@
 package com.example.iptvplayer
 
+import android.animation.TimeInterpolator
+import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PathMeasure
+import android.graphics.Shader
+import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -10,6 +19,9 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.AccelerateDecelerateInterpolator
+import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
 import android.widget.AbsListView
 import android.widget.ArrayAdapter
 import android.widget.BaseAdapter
@@ -36,6 +48,7 @@ import androidx.media3.ui.PlayerView
 import coil.load
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -56,11 +69,15 @@ class MainActivity : AppCompatActivity() {
     private var api: XtreamApi? = null
     private var onBack: (() -> Unit)? = null
     private var currentKey: String? = null
+    private var splashJob: Job? = null
 
-    private val BG = Color.parseColor("#0F1117")
-    private val CARD = Color.parseColor("#1C2030")
-    private val CARD2 = Color.parseColor("#2A3045")
-    private val ACCENT = Color.parseColor("#E50914")
+    private val BG = Color.parseColor("#0B0D12")
+    private val CARD = Color.parseColor("#181C26")
+    private val CARD2 = Color.parseColor("#252B3B")
+    private val LINE = Color.parseColor("#2C3347")
+    private val ACCENT = Color.parseColor("#7C4DFF")
+    private val CYAN = Color.parseColor("#00E5FF")
+    private val CYAN_D = Color.parseColor("#0097D6")
     private val GRAY = Color.parseColor("#9AA0B4")
     private val GOLD = Color.parseColor("#FFC107")
     private val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
@@ -75,6 +92,15 @@ class MainActivity : AppCompatActivity() {
         cornerRadius = dp(radius).toFloat()
     }
 
+    private fun outline(color: Int, radius: Int = 12) = round(color, radius).apply {
+        setStroke(dp(1), LINE)
+    }
+
+    private fun gradientBg(radius: Int = 10) = GradientDrawable(
+        GradientDrawable.Orientation.LEFT_RIGHT,
+        intArrayOf(CYAN_D, ACCENT)
+    ).apply { cornerRadius = dp(radius).toFloat() }
+
     private fun lp(w: Int, h: Int, weight: Float = 0f, margin: Int = 0) =
         LinearLayout.LayoutParams(w, h, weight).apply {
             setMargins(dp(margin), dp(margin), dp(margin), dp(margin))
@@ -87,13 +113,22 @@ class MainActivity : AppCompatActivity() {
             setTextColor(color)
         }
 
+    private fun gradientTitle(text: String, size: Float) = TextView(this).apply {
+        this.text = text
+        textSize = size
+        typeface = Typeface.DEFAULT_BOLD
+        letterSpacing = 0.12f
+        val w = paint.measureText(text)
+        paint.shader = LinearGradient(0f, 0f, w, 0f, CYAN, ACCENT, Shader.TileMode.CLAMP)
+    }
+
     private fun field(hint: String, value: String = "", password: Boolean = false) =
         EditText(this).apply {
             this.hint = hint
             setText(value)
             setTextColor(Color.WHITE)
             setHintTextColor(GRAY)
-            background = round(CARD, 10)
+            background = outline(CARD, 10)
             setPadding(dp(14), dp(10), dp(14), dp(10))
             inputType = if (password) {
                 InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
@@ -103,11 +138,92 @@ class MainActivity : AppCompatActivity() {
             maxLines = 1
         }
 
-    private fun button(text: String, color: Int = ACCENT) = Button(this).apply {
+    private fun button(text: String, color: Int = 0) = Button(this).apply {
         this.text = text
         setTextColor(Color.WHITE)
-        background = round(color, 10)
+        background = if (color == 0) gradientBg(10) else round(color, 10)
         isAllCaps = false
+    }
+
+    // ---------- Logo animé (dessin du triangle et de l'onde) ----------
+
+    private inner class LogoView(ctx: Context) : View(ctx) {
+        var square = 0f
+        var tri = 0f
+        var wave = 0f
+
+        private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = CARD
+        }
+        private val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 3f
+            color = LINE
+        }
+        private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            shader = LinearGradient(30f, 30f, 130f, 130f, CYAN, ACCENT, Shader.TileMode.CLAMP)
+        }
+        private val triPath = Path().apply {
+            moveTo(54f, 36f)
+            lineTo(54f, 124f)
+            lineTo(128f, 80f)
+            close()
+        }
+        private val wavePath = Path().apply {
+            moveTo(22f, 98f)
+            cubicTo(36f, 98f, 40f, 58f, 56f, 58f)
+            cubicTo(72f, 58f, 72f, 114f, 88f, 114f)
+            cubicTo(104f, 114f, 104f, 54f, 120f, 54f)
+            cubicTo(136f, 54f, 134f, 72f, 142f, 68f)
+        }
+        private val triLen = PathMeasure(triPath, false).length
+        private val waveLen = PathMeasure(wavePath, false).length
+        private val part = Path()
+
+        private fun drawPartial(c: Canvas, path: Path, len: Float, progress: Float, w: Float) {
+            if (progress <= 0f) return
+            val target: Path
+            if (progress >= 1f) {
+                target = path
+            } else {
+                part.rewind()
+                PathMeasure(path, false).getSegment(0f, len * progress, part, true)
+                target = part
+            }
+            linePaint.alpha = 40
+            linePaint.strokeWidth = w * 2.4f
+            c.drawPath(target, linePaint)
+            linePaint.alpha = 80
+            linePaint.strokeWidth = w * 1.6f
+            c.drawPath(target, linePaint)
+            linePaint.alpha = 255
+            linePaint.strokeWidth = w
+            c.drawPath(target, linePaint)
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val s = width / 160f
+            canvas.save()
+            canvas.scale(s, s)
+            if (square > 0f) {
+                canvas.save()
+                val sc = 0.5f + 0.5f * square
+                canvas.scale(sc, sc, 80f, 80f)
+                val a = (255 * (square * 1.5f).coerceAtMost(1f)).toInt()
+                bgPaint.alpha = a
+                edgePaint.alpha = a
+                canvas.drawRoundRect(2f, 2f, 158f, 158f, 38f, 38f, bgPaint)
+                canvas.drawRoundRect(2f, 2f, 158f, 158f, 38f, 38f, edgePaint)
+                canvas.restore()
+            }
+            drawPartial(canvas, triPath, triLen, tri, 9f)
+            drawPartial(canvas, wavePath, waveLen, wave, 7f)
+            canvas.restore()
+        }
     }
 
     // ---------- Favoris et reprise ----------
@@ -160,7 +276,7 @@ class MainActivity : AppCompatActivity() {
                 v.setTextColor(Color.WHITE)
                 v.textSize = 14f
                 v.maxLines = 2
-                v.background = round(if (position == sel()) ACCENT else CARD, 8)
+                v.background = if (position == sel()) gradientBg(8) else round(CARD, 8)
                 v.setPadding(dp(12), dp(10), dp(12), dp(10))
                 return v
             }
@@ -198,7 +314,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 val sub = TextView(ctx).apply {
                     textSize = 11f
-                    setTextColor(GOLD)
+                    setTextColor(CYAN)
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
                 }
@@ -310,8 +426,84 @@ class MainActivity : AppCompatActivity() {
                 saveProgress()
             }
         }
-        showLogin(true)
+        showSplash()
     }
+
+    // ---------- Animation de démarrage ----------
+
+    private fun showSplash() {
+        onBack = null
+        systemBars(true)
+
+        val logo = LogoView(this)
+        val title = gradientTitle("NUVEX", 40f)
+        val subtitle = label("IPTV PLAYER", 16f, GRAY).apply { letterSpacing = 0.35f }
+        val tagline = label("Le flux, sans friction.", 14f, GRAY)
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(BG)
+            addView(logo, lp(dp(140), dp(140), 0f, 0))
+            addView(title, lp(WRAP, WRAP, 0f, 0).apply { topMargin = dp(14) })
+            addView(subtitle, lp(WRAP, WRAP, 0f, 0))
+            addView(tagline, lp(WRAP, WRAP, 0f, 0).apply { topMargin = dp(10) })
+        }
+        setContentView(root)
+
+        val animators = mutableListOf<ValueAnimator>()
+
+        fun go(
+            startDelayMs: Long,
+            durMs: Long,
+            interp: TimeInterpolator,
+            onValue: (Float) -> Unit
+        ) {
+            val va = ValueAnimator.ofFloat(0f, 1f).apply {
+                startDelay = startDelayMs
+                duration = durMs
+                interpolator = interp
+                addUpdateListener {
+                    onValue(it.animatedValue as Float)
+                    logo.invalidate()
+                }
+            }
+            animators.add(va)
+            va.start()
+        }
+
+        // 1) le carré, 2) le triangle, 3) l'onde
+        go(0, 700, OvershootInterpolator(1.4f)) { logo.square = it }
+        go(700, 800, AccelerateDecelerateInterpolator()) { logo.tri = it }
+        go(1500, 900, AccelerateDecelerateInterpolator()) { logo.wave = it }
+
+        fun slideIn(v: View, startDelay: Long) {
+            v.alpha = 0f
+            v.translationY = dp(20).toFloat()
+            v.animate()
+                .alpha(1f).translationY(0f)
+                .setStartDelay(startDelay)
+                .setDuration(600)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
+        }
+        // 4) le titre, 5) le sous-titre, 6) le slogan
+        slideIn(title, 2500)
+        slideIn(subtitle, 2800)
+        slideIn(tagline, 3100)
+
+        splashJob = scope.launch {
+            delay(4200)
+            showLogin(true)
+        }
+        root.setOnClickListener {
+            splashJob?.cancel()
+            animators.forEach { it.cancel() }
+            showLogin(true)
+        }
+    }
+
+    // ---------- Connexion ----------
 
     private fun showLogin(auto: Boolean) {
         onBack = null
@@ -330,15 +522,30 @@ class MainActivity : AppCompatActivity() {
             connect(server.text.toString(), user.text.toString(), pass.text.toString())
         }
 
+        val logo = ImageView(this).apply { setImageResource(R.drawable.nuvex_icon) }
+        val titles = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(gradientTitle("NUVEX", 26f))
+            addView(label("IPTV PLAYER", 12f, GRAY).apply { letterSpacing = 0.3f })
+        }
+        val brand = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(logo, lp(dp(56), dp(56), 0f, 0))
+            addView(titles, lp(WRAP, WRAP, 0f, 0).apply { leftMargin = dp(12) })
+        }
+
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(120), dp(24), dp(120), dp(24))
-            addView(label("📺 IPTV Player", 28f), lp(WRAP, WRAP, 0f, 8))
+            setPadding(dp(120), dp(16), dp(120), dp(16))
+            addView(brand, lp(WRAP, WRAP, 0f, 8))
             addView(server, lp(MATCH, WRAP, 0f, 6))
             addView(user, lp(MATCH, WRAP, 0f, 6))
             addView(pass, lp(MATCH, WRAP, 0f, 6))
             addView(btn, lp(MATCH, WRAP, 0f, 6))
+            alpha = 0f
         }
         val scroll = ScrollView(this).apply {
             setBackgroundColor(BG)
@@ -346,6 +553,7 @@ class MainActivity : AppCompatActivity() {
             addView(box, ViewGroup.LayoutParams(MATCH, MATCH))
         }
         setContentView(scroll)
+        box.animate().alpha(1f).setDuration(500).start()
 
         if (auto && savedServer.isNotEmpty() && savedUser.isNotEmpty() && savedPass.isNotEmpty()) {
             connect(savedServer, savedUser, savedPass)
@@ -379,6 +587,8 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // ---------- Accueil ----------
+
     private fun showHome() {
         stopPlayback()
         onBack = null
@@ -389,7 +599,7 @@ class MainActivity : AppCompatActivity() {
             textSize = 22f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            background = round(CARD, 18)
+            background = outline(CARD, 18)
             setOnClickListener { showSection(mode) }
         }
 
