@@ -112,7 +112,6 @@ class MainActivity : AppCompatActivity() {
             setTextColor(color)
         }
 
-    // Texte avec espacement entre les lettres, recentré (l'espace final est compensé)
     private fun spacedLabel(text: String, size: Float, color: Int, spacing: Float) =
         label(text, size, color).apply {
             letterSpacing = spacing
@@ -152,8 +151,6 @@ class MainActivity : AppCompatActivity() {
         isAllCaps = false
     }
 
-    // ---------- Plein écran : toute la place sauf la bande de l'encoche ----------
-
     private fun setupEdgeToEdge() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         if (Build.VERSION.SDK_INT >= 28) {
@@ -179,7 +176,6 @@ class MainActivity : AppCompatActivity() {
         if (hasFocus) immersive()
     }
 
-    // Affiche un écran : le fond couvre tout, le clavier ne cache pas le contenu
     private fun setScreen(content: View, bg: Int = BG) {
         (content.parent as? ViewGroup)?.removeView(content)
         val frame = FrameLayout(this).apply { setBackgroundColor(bg) }
@@ -194,8 +190,6 @@ class MainActivity : AppCompatActivity() {
         setContentView(frame)
         ViewCompat.requestApplyInsets(frame)
     }
-
-    // ---------- Favoris et reprise ----------
 
     private fun isFavorite(key: String): Boolean =
         getSharedPreferences("fav", Context.MODE_PRIVATE)
@@ -235,8 +229,6 @@ class MainActivity : AppCompatActivity() {
         currentKey = null
         player?.stop()
     }
-
-    // ---------- Adaptateurs ----------
 
     private fun catAdapter(data: List<String>, sel: () -> Int) =
         object : ArrayAdapter<String>(this@MainActivity, android.R.layout.simple_list_item_1, data) {
@@ -371,8 +363,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // ---------- Cycle de vie ----------
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setupEdgeToEdge()
@@ -391,8 +381,6 @@ class MainActivity : AppCompatActivity() {
         }
         showSplash()
     }
-
-    // ---------- Animation de démarrage (photo d'origine) ----------
 
     private fun showSplash() {
         onBack = null
@@ -437,14 +425,12 @@ class MainActivity : AppCompatActivity() {
         }
         setScreen(root)
 
-        // 1) le logo apparaît en grossissant
         logo.animate()
             .alpha(1f).scaleX(1f).scaleY(1f)
             .setDuration(700)
             .setInterpolator(OvershootInterpolator(1.3f))
             .start()
 
-        // 2) la lueur apparaît derrière, puis pulse
         halo.animate().alpha(1f).setStartDelay(500).setDuration(600).start()
         val pulse: ValueAnimator = ObjectAnimator.ofFloat(halo, "alpha", 1f, 0.45f).apply {
             startDelay = 1100
@@ -464,7 +450,6 @@ class MainActivity : AppCompatActivity() {
                 .setInterpolator(DecelerateInterpolator())
                 .start()
         }
-        // 3) le titre, 4) le sous-titre, 5) le slogan
         slideIn(title, 900)
         slideIn(subtitle, 1100)
         slideIn(tagline, 1300)
@@ -480,8 +465,6 @@ class MainActivity : AppCompatActivity() {
             showLogin(true)
         }
     }
-
-    // ---------- Connexion : logo à gauche, identifiants à droite ----------
 
     private fun showLogin(auto: Boolean) {
         onBack = null
@@ -508,7 +491,6 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        // Moitié gauche : logo, nom, slogan (tout centré)
         val logo = ImageView(this).apply { setImageResource(R.drawable.nuvex_icon) }
         val left = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -528,7 +510,6 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        // Moitié droite : identifiants
         val form = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
@@ -592,8 +573,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // ---------- Accueil ----------
-
     private fun showHome() {
         stopPlayback()
         onBack = null
@@ -630,8 +609,6 @@ class MainActivity : AppCompatActivity() {
         }
         setScreen(root)
     }
-
-    // ---------- Section : TV, Films, Séries ----------
 
     private fun showSection(mode: String) {
         val a = api ?: return
@@ -701,8 +678,6 @@ class MainActivity : AppCompatActivity() {
             }
         } else null
 
-        // Bouton 🌐 (langue audio et sous-titres) : en plein écran il n'apparaît
-        // que lorsqu'on touche l'écran
         val liveTrackBtn: TextView? = if (playerBox != null && livePv != null) {
             TrackPicker.attach(this, player, playerBox, livePv, 70) { fullscreen }
         } else null
@@ -751,13 +726,13 @@ class MainActivity : AppCompatActivity() {
         }
         val col1 = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(header)
-            addView(catList, lp(MATCH, 0, 1f, 4))
+            addView(header, lp(MATCH, WRAP, 0f, 0))
+            addView(catList, lp(MATCH, 0, 1f, 0))
         }
         val col2 = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(search, lp(MATCH, WRAP, 0f, 4))
-            addView(itemsView, lp(MATCH, 0, 1f, 4))
+            addView(search, lp(MATCH, WRAP, 0f, 0))
+            addView(itemsView, lp(MATCH, 0, 1f, 0))
         }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -778,7 +753,6 @@ class MainActivity : AppCompatActivity() {
             val pad = if (on) 0 else dp(8)
             root.setPadding(pad, pad, pad, pad)
             fsButton.text = if (on) "✕" else "⛶"
-            // En plein écran le bouton 🌐 se cache ; il revient au toucher de l'écran
             liveTrackBtn?.visibility = if (on) View.GONE else View.VISIBLE
         }
 
@@ -825,7 +799,6 @@ class MainActivity : AppCompatActivity() {
                     }
                 )
             }
-            // Bouton 🌐 : caché, il apparaît quand on touche l'écran
             TrackPicker.attach(this, player, box, pv, 8) { true }
             setScreen(box, Color.BLACK)
             onBack = { closePlayer() }
@@ -877,6 +850,8 @@ class MainActivity : AppCompatActivity() {
         setScreen(root)
         onBack = sectionBack
 
+        catList.adapter = catAdapter(entries.map { it.second }) { selected }
+
         toast("Chargement...")
         scope.launch {
             try {
@@ -913,7 +888,6 @@ class MainActivity : AppCompatActivity() {
         p.play()
     }
 
-    // Messages : courts pour l'information, longs pour les erreurs
     private fun toast(msg: String) {
         currentToast?.cancel()
         val important = msg.startsWith("Erreur") || msg.startsWith("Lecture") ||
