@@ -1,5 +1,6 @@
 package com.example.iptvplayer
 
+import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -16,7 +17,12 @@ data class XItem(
     val ext: String?
 )
 
-class XtreamApi(server: String, user: String, pass: String) {
+class XtreamApi(
+    server: String,
+    user: String,
+    pass: String,
+    private val ctx: Context? = null
+) {
 
     private val user = URLEncoder.encode(user.trim(), "UTF-8")
     private val pass = URLEncoder.encode(pass.trim(), "UTF-8")
@@ -25,13 +31,26 @@ class XtreamApi(server: String, user: String, pass: String) {
         if (it.startsWith("http")) it else "http://$it"
     }
 
+    // Cache mémoire
+    private var cacheLiveCats: List<XCategory>? = null
+    private var cacheVodCats: List<XCategory>? = null
+    private var cacheSeriesCats: List<XCategory>? = null
+    private var cacheLive: List<XItem>? = null
+    private var cacheVod: List<XItem>? = null
+    private var cacheSeries: List<XItem>? = null
+    private val cacheEpisodes = mutableMapOf<String, List<XItem>>()
+    private val cacheVodByCat = mutableMapOf<String, List<XItem>>()
+    private val cacheSeriesByCat = mutableMapOf<String, List<XItem>>()
+    private val cacheLiveByCat = mutableMapOf<String, List<XItem>>()
+
     private fun get(action: String = "", extra: String = ""): String {
         var url = "$base/player_api.php?username=$user&password=$pass"
         if (action.isNotEmpty()) url += "&action=$action"
         url += extra
         val conn = URL(url).openConnection() as HttpURLConnection
-        conn.connectTimeout = 15000
-        conn.readTimeout = 60000
+        conn.connectTimeout = 8000
+        conn.readTimeout = 20000
+        conn.setRequestProperty("Accept-Encoding", "gzip")
         return conn.inputStream.bufferedReader().use { it.readText() }
     }
 
@@ -41,15 +60,54 @@ class XtreamApi(server: String, user: String, pass: String) {
         return info.optString("auth") == "1"
     }
 
-    fun liveCategories() = categories("get_live_categories")
-    fun vodCategories() = categories("get_vod_categories")
-    fun seriesCategories() = categories("get_series_categories")
+    fun liveCategories(): List<XCategory> =
+        cacheLiveCats ?: categories("get_live_categories").also { cacheLiveCats = it }
 
-    fun live() = items("get_live_streams", "stream_id", "stream_icon")
-    fun vod() = items("get_vod_streams", "stream_id", "stream_icon")
-    fun series() = items("get_series", "series_id", "cover")
+    fun vodCategories(): List<XCategory> =
+        cacheVodCats ?: categories("get_vod_categories").also { cacheVodCats = it }
+
+    fun seriesCategories(): List<XCategory> =
+        cacheSeriesCats ?: categories("get_series_categories").also { cacheSeriesCats = it }
+
+    fun live(): List<XItem> =
+        cacheLive ?: items("get_live_streams", "stream_id", "stream_icon")
+            .also { cacheLive = it }
+
+    fun vod(): List<XItem> =
+        cacheVod ?: items("get_vod_streams", "stream_id", "stream_icon")
+            .also { cacheVod = it }
+
+    fun series(): List<XItem> =
+        cacheSeries ?: items("get_series", "series_id", "cover")
+            .also { cacheSeries = it }
+
+    // Chargement par catégorie (beaucoup plus rapide sur gros serveurs)
+    fun liveByCategory(catId: String): List<XItem> =
+        cacheLiveByCat[catId] ?: items(
+            "get_live_streams",
+            "stream_id",
+            "stream_icon",
+            "&category_id=$catId"
+        ).also { cacheLiveByCat[catId] = it }
+
+    fun vodByCategory(catId: String): List<XItem> =
+        cacheVodByCat[catId] ?: items(
+            "get_vod_streams",
+            "stream_id",
+            "stream_icon",
+            "&category_id=$catId"
+        ).also { cacheVodByCat[catId] = it }
+
+    fun seriesByCategory(catId: String): List<XItem> =
+        cacheSeriesByCat[catId] ?: items(
+            "get_series",
+            "series_id",
+            "cover",
+            "&category_id=$catId"
+        ).also { cacheSeriesByCat[catId] = it }
 
     fun episodes(seriesId: String): List<XItem> {
+        cacheEpisodes[seriesId]?.let { return it }
         val json = JSONObject(get("get_series_info", "&series_id=$seriesId"))
         val list = mutableListOf<XItem>()
         val eps = json.optJSONObject("episodes") ?: return list
@@ -71,6 +129,7 @@ class XtreamApi(server: String, user: String, pass: String) {
                 )
             }
         }
+        cacheEpisodes[seriesId] = list
         return list
     }
 
@@ -86,8 +145,13 @@ class XtreamApi(server: String, user: String, pass: String) {
         }
     }
 
-    private fun items(action: String, idKey: String, iconKey: String): List<XItem> {
-        val arr = JSONArray(get(action))
+    private fun items(
+        action: String,
+        idKey: String,
+        iconKey: String,
+        extra: String = ""
+    ): List<XItem> {
+        val arr = JSONArray(get(action, extra))
         return (0 until arr.length()).map {
             val o = arr.getJSONObject(it)
             XItem(
