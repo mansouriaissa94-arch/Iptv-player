@@ -111,11 +111,19 @@ class MainActivity : AppCompatActivity() {
             setTextColor(color)
         }
 
+    // Texte avec espacement entre les lettres, recentré (l'espace final est compensé)
+    private fun spacedLabel(text: String, size: Float, color: Int, spacing: Float) =
+        label(text, size, color).apply {
+            letterSpacing = spacing
+            setPadding((textSize * spacing).toInt(), 0, 0, 0)
+        }
+
     private fun gradientTitle(text: String, size: Float) = TextView(this).apply {
         this.text = text
         textSize = size
         typeface = Typeface.DEFAULT_BOLD
         letterSpacing = 0.12f
+        setPadding((textSize * 0.12f).toInt(), 0, 0, 0)
         val w = paint.measureText(text)
         paint.shader = LinearGradient(0f, 0f, w, 0f, CYAN, ACCENT, Shader.TileMode.CLAMP)
     }
@@ -414,7 +422,7 @@ class MainActivity : AppCompatActivity() {
             addView(logo, FrameLayout.LayoutParams(dp(120), dp(120), Gravity.CENTER))
         }
         val title = gradientTitle("NUVEX", 36f)
-        val subtitle = label("IPTV PLAYER", 15f, GRAY).apply { letterSpacing = 0.35f }
+        val subtitle = spacedLabel("IPTV PLAYER", 15f, GRAY, 0.35f)
         val tagline = label("Le flux, sans friction.", 13f, GRAY)
 
         val root = LinearLayout(this).apply {
@@ -499,14 +507,20 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        // Moitié gauche : logo, nom, slogan
+        // Moitié gauche : logo, nom, slogan (tout centré)
         val logo = ImageView(this).apply { setImageResource(R.drawable.nuvex_icon) }
         val left = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             addView(logo, lp(dp(120), dp(120), 0f, 0))
-            addView(gradientTitle("NUVEX", 34f), lp(WRAP, WRAP, 0f, 0).apply { topMargin = dp(10) })
-            addView(label("IPTV PLAYER", 14f, GRAY).apply { letterSpacing = 0.35f })
+            addView(
+                gradientTitle("NUVEX", 34f),
+                lp(WRAP, WRAP, 0f, 0).apply { topMargin = dp(10) }
+            )
+            addView(
+                spacedLabel("IPTV PLAYER", 14f, GRAY, 0.35f),
+                lp(WRAP, WRAP, 0f, 0)
+            )
             addView(
                 label("Le flux, sans friction.", 13f, GRAY),
                 lp(WRAP, WRAP, 0f, 0).apply { topMargin = dp(8) }
