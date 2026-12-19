@@ -9,6 +9,7 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PathMeasure
+import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
@@ -145,12 +146,13 @@ class MainActivity : AppCompatActivity() {
         isAllCaps = false
     }
 
-    // ---------- Logo animé (dessin du triangle et de l'onde) ----------
+    // ---------- Logo animé (dessin du triangle et de l'onde, avec lueur) ----------
 
     private inner class LogoView(ctx: Context) : View(ctx) {
         var square = 0f
         var tri = 0f
         var wave = 0f
+        var halo = 0f
 
         private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
@@ -166,6 +168,18 @@ class MainActivity : AppCompatActivity() {
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
             shader = LinearGradient(30f, 30f, 130f, 130f, CYAN, ACCENT, Shader.TileMode.CLAMP)
+        }
+        private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(
+                80f, 80f, 105f,
+                intArrayOf(
+                    Color.argb(150, 0, 229, 255),
+                    Color.argb(70, 124, 77, 255),
+                    Color.argb(0, 124, 77, 255)
+                ),
+                floatArrayOf(0.35f, 0.7f, 1f),
+                Shader.TileMode.CLAMP
+            )
         }
         private val triPath = Path().apply {
             moveTo(54f, 36f)
@@ -194,21 +208,33 @@ class MainActivity : AppCompatActivity() {
                 PathMeasure(path, false).getSegment(0f, len * progress, part, true)
                 target = part
             }
-            linePaint.alpha = 40
-            linePaint.strokeWidth = w * 2.4f
-            c.drawPath(target, linePaint)
-            linePaint.alpha = 80
-            linePaint.strokeWidth = w * 1.6f
-            c.drawPath(target, linePaint)
+            val layers = arrayOf(
+                floatArrayOf(4.6f, 28f),
+                floatArrayOf(3.3f, 50f),
+                floatArrayOf(2.3f, 85f),
+                floatArrayOf(1.5f, 150f),
+                floatArrayOf(1.0f, 255f)
+            )
+            for (l in layers) {
+                linePaint.strokeWidth = w * l[0]
+                linePaint.alpha = l[1].toInt()
+                c.drawPath(target, linePaint)
+            }
             linePaint.alpha = 255
-            linePaint.strokeWidth = w
-            c.drawPath(target, linePaint)
         }
 
         override fun onDraw(canvas: Canvas) {
-            val s = width / 160f
+            val s = width / 220f
             canvas.save()
             canvas.scale(s, s)
+            canvas.translate(30f, 30f)
+
+            if (halo > 0f) {
+                val a = if (halo < 0.5f) halo * 2f else 1f - (halo - 0.5f) * 1.2f
+                haloPaint.alpha = (255 * a.coerceIn(0f, 1f)).toInt()
+                canvas.drawCircle(80f, 80f, 105f, haloPaint)
+            }
+
             if (square > 0f) {
                 canvas.save()
                 val sc = 0.5f + 0.5f * square
@@ -443,9 +469,10 @@ class MainActivity : AppCompatActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
+            clipChildren = false
             setBackgroundColor(BG)
-            addView(logo, lp(dp(140), dp(140), 0f, 0))
-            addView(title, lp(WRAP, WRAP, 0f, 0).apply { topMargin = dp(14) })
+            addView(logo, lp(dp(192), dp(192), 0f, 0))
+            addView(title, lp(WRAP, WRAP, 0f, 0).apply { topMargin = dp(2) })
             addView(subtitle, lp(WRAP, WRAP, 0f, 0))
             addView(tagline, lp(WRAP, WRAP, 0f, 0).apply { topMargin = dp(10) })
         }
@@ -472,10 +499,11 @@ class MainActivity : AppCompatActivity() {
             va.start()
         }
 
-        // 1) le carré, 2) le triangle, 3) l'onde
-        go(0, 700, OvershootInterpolator(1.4f)) { logo.square = it }
-        go(700, 800, AccelerateDecelerateInterpolator()) { logo.tri = it }
-        go(1500, 900, AccelerateDecelerateInterpolator()) { logo.wave = it }
+        // 1) le carré, 2) le triangle, 3) l'onde, puis la lueur qui pulse
+        go(0, 400, OvershootInterpolator(1.4f)) { logo.square = it }
+        go(300, 400, AccelerateDecelerateInterpolator()) { logo.tri = it }
+        go(650, 400, AccelerateDecelerateInterpolator()) { logo.wave = it }
+        go(900, 700, DecelerateInterpolator()) { logo.halo = it }
 
         fun slideIn(v: View, startDelay: Long) {
             v.alpha = 0f
@@ -483,17 +511,17 @@ class MainActivity : AppCompatActivity() {
             v.animate()
                 .alpha(1f).translationY(0f)
                 .setStartDelay(startDelay)
-                .setDuration(600)
+                .setDuration(400)
                 .setInterpolator(DecelerateInterpolator())
                 .start()
         }
         // 4) le titre, 5) le sous-titre, 6) le slogan
-        slideIn(title, 2500)
-        slideIn(subtitle, 2800)
-        slideIn(tagline, 3100)
+        slideIn(title, 1000)
+        slideIn(subtitle, 1200)
+        slideIn(tagline, 1400)
 
         splashJob = scope.launch {
-            delay(4200)
+            delay(2400)
             showLogin(true)
         }
         root.setOnClickListener {
@@ -553,7 +581,7 @@ class MainActivity : AppCompatActivity() {
             addView(box, ViewGroup.LayoutParams(MATCH, MATCH))
         }
         setContentView(scroll)
-        box.animate().alpha(1f).setDuration(500).start()
+        box.animate().alpha(1f).setDuration(400).start()
 
         if (auto && savedServer.isNotEmpty() && savedUser.isNotEmpty() && savedPass.isNotEmpty()) {
             connect(savedServer, savedUser, savedPass)
