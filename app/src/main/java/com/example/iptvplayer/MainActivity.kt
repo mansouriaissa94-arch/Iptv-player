@@ -9,8 +9,10 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
@@ -31,6 +33,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -54,6 +57,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
@@ -72,7 +76,6 @@ class MainActivity : AppCompatActivity() {
     private var splashJob: Job? = null
     private var currentToast: Toast? = null
 
-    // Cache en mémoire
     private var cacheLiveCats: List<XCategory>? = null
     private var cacheVodCats: List<XCategory>? = null
     private var cacheSeriesCats: List<XCategory>? = null
@@ -204,7 +207,14 @@ class MainActivity : AppCompatActivity() {
         ViewCompat.requestApplyInsets(frame)
     }
 
-    // ---------- Favoris, reprise et récents ----------
+    private fun fmt(ms: Long): String {
+        if (ms <= 0) return "00:00"
+        val s = ms / 1000
+        val h = s / 3600
+        val m = (s % 3600) / 60
+        val sec = s % 60
+        return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%02d:%02d".format(m, sec)
+    }
 
     private fun isFavorite(key: String): Boolean =
         getSharedPreferences("fav", Context.MODE_PRIVATE)
@@ -236,12 +246,7 @@ class MainActivity : AppCompatActivity() {
     private fun resumeText(key: String): String {
         val pos = getSharedPreferences("resume", Context.MODE_PRIVATE).getLong(key, 0L)
         if (pos < 10000) return ""
-        val s = pos / 1000
-        val h = s / 3600
-        val m = (s % 3600) / 60
-        val sec = s % 60
-        val t = if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
-        return "▶ Reprise à $t"
+        return "▶ Reprise à ${fmt(pos)}"
     }
 
     private fun saveProgress() {
@@ -260,8 +265,6 @@ class MainActivity : AppCompatActivity() {
         currentKey = null
         player?.stop()
     }
-
-    // ---------- Adaptateurs ----------
 
     private fun catAdapter(data: List<String>, sel: () -> Int) =
         object : ArrayAdapter<String>(this@MainActivity, android.R.layout.simple_list_item_1, data) {
@@ -395,8 +398,6 @@ class MainActivity : AppCompatActivity() {
             return view
         }
     }
-
-    // ---------- Cycle de vie ----------
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -615,8 +616,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // ---------- Accueil ----------
-
     private fun showHome() {
         stopPlayback()
         onBack = null
@@ -653,8 +652,6 @@ class MainActivity : AppCompatActivity() {
         }
         setScreen(root)
     }
-
-    // ---------- Section : TV, Films, Séries ----------
 
     private fun showSection(mode: String) {
         val a = api ?: return
@@ -831,121 +828,342 @@ class MainActivity : AppCompatActivity() {
             refresh()
         }
 
-        // Plein écran : flèche + titre + bouton 🌐 + bouton taille (bas) + vitesse
+        // ---------- LECTEUR PLEIN ÉCRAN COMPLET ----------
         fun openPlayer(url: String, key: String, displayName: String) {
             val pv = PlayerView(this).apply {
                 player = this@MainActivity.player
                 setBackgroundColor(Color.BLACK)
                 resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                useController = false
             }
             openPv = pv
+
+            // --- Barre du haut ---
             val closeBtn = TextView(this).apply {
                 text = "←"
                 textSize = 22f
                 setTextColor(Color.WHITE)
-                background = round(Color.parseColor("#99000000"), 8)
-                setPadding(dp(14), dp(6), dp(14), dp(6))
+                gravity = Gravity.CENTER
+                background = round(Color.parseColor("#AA7C4DFF"), 20)
+                setPadding(dp(14), dp(8), dp(14), dp(8))
                 setOnClickListener { closePlayer() }
             }
             val playerTitle = TextView(this).apply {
                 text = displayName
-                textSize = 18f
+                textSize = 17f
                 setTextColor(Color.WHITE)
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
-                background = round(Color.parseColor("#99000000"), 8)
-                setPadding(dp(12), dp(6), dp(12), dp(6))
+            }
+            val lockBtn = TextView(this).apply {
+                text = "🔒"
+                textSize = 20f
+                setTextColor(Color.WHITE)
+                setPadding(dp(10), dp(6), dp(10), dp(6))
+            }
+            val gearBtn = TextView(this).apply {
+                text = "⚙"
+                textSize = 22f
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+                background = round(Color.parseColor("#AA7C4DFF"), 20)
+                setPadding(dp(10), dp(6), dp(10), dp(6))
             }
             val topBar = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(8), dp(12), dp(8))
                 addView(closeBtn, lp(WRAP, WRAP, 0f, 0))
-                addView(playerTitle, lp(0, WRAP, 1f, 0).apply { leftMargin = dp(8) })
+                addView(playerTitle, lp(0, WRAP, 1f, 0).apply { leftMargin = dp(12) })
+                addView(lockBtn, lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(8) })
+                addView(gearBtn, lp(WRAP, WRAP, 0f, 0))
             }
 
-            // Bouton taille d'écran : cycle FIT → FILL → ZOOM → FIT
+            // --- Curseurs luminosité (gauche) et volume (droite) ---
+            val brightSeek = SeekBar(this).apply {
+                max = 100
+                progress = 50
+                rotation = -90f
+            }
+            val brightIcon = TextView(this).apply {
+                text = "☀"
+                textSize = 20f
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+            }
+            val brightBox = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                addView(brightIcon, lp(WRAP, WRAP, 0f, 0))
+                addView(brightSeek, lp(dp(36), dp(160), 0f, 0))
+            }
+            val volSeek = SeekBar(this).apply {
+                max = 100
+                progress = 50
+                rotation = -90f
+            }
+            val volIcon = TextView(this).apply {
+                text = "🔊"
+                textSize = 20f
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+            }
+            val volBox = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                addView(volIcon, lp(WRAP, WRAP, 0f, 0))
+                addView(volSeek, lp(dp(36), dp(160), 0f, 0))
+            }
+
+            // Applique la luminosité / volume
+            val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            brightSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, value: Int, fromUser: Boolean) {
+                    if (fromUser) {
+                        val lpW = window.attributes
+                        lpW.screenBrightness = (value / 100f).coerceIn(0.01f, 1f)
+                        window.attributes = lpW
+                    }
+                }
+                override fun onStartTrackingTouch(sb: SeekBar?) {}
+                override fun onStopTrackingTouch(sb: SeekBar?) {}
+            })
+            volSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, value: Int, fromUser: Boolean) {
+                    if (fromUser) {
+                        val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                        audio.setStreamVolume(
+                            AudioManager.STREAM_MUSIC,
+                            (value * max / 100),
+                            0
+                        )
+                    }
+                }
+                override fun onStartTrackingTouch(sb: SeekBar?) {}
+                override fun onStopTrackingTouch(sb: SeekBar?) {}
+            })
+
+            // --- Contrôles centraux : -10s / pause / +10s ---
+            val rewindBtn = TextView(this).apply {
+                text = "⏪ -10s"
+                textSize = 15f
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                setOnClickListener {
+                    val p = this@MainActivity.player ?: return@setOnClickListener
+                    p.seekTo((p.currentPosition - 10000).coerceAtLeast(0))
+                    showControls()
+                }
+            }
+            val playPauseBtn = TextView(this).apply {
+                text = "⏸"
+                textSize = 32f
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+                setPadding(dp(16), dp(8), dp(16), dp(8))
+                setOnClickListener {
+                    val p = this@MainActivity.player ?: return@setOnClickListener
+                    if (p.isPlaying) { p.pause(); text = "▶" } else { p.play(); text = "⏸" }
+                    showControls()
+                }
+            }
+            val forwardBtn = TextView(this).apply {
+                text = "⏩ +10s"
+                textSize = 15f
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                setOnClickListener {
+                    val p = this@MainActivity.player ?: return@setOnClickListener
+                    val dur = p.duration
+                    val target = p.currentPosition + 10000
+                    p.seekTo(if (dur > 0 && target > dur) dur else target)
+                    showControls()
+                }
+            }
+            val centerControls = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                addView(rewindBtn, lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(24) })
+                addView(playPauseBtn, lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(24) })
+                addView(forwardBtn, lp(WRAP, WRAP, 0f, 0))
+            }
+
+            // --- Barre de progression en bas ---
+            val currentTime = TextView(this).apply {
+                text = "00:00"
+                textSize = 13f
+                setTextColor(Color.WHITE)
+            }
+            val totalTime = TextView(this).apply {
+                text = "00:00"
+                textSize = 13f
+                setTextColor(Color.WHITE)
+            }
+            val progressBar = SeekBar(this).apply { max = 1000 }
+            val progressRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), 0, dp(12), 0)
+                addView(currentTime, lp(WRAP, WRAP, 0f, 0))
+                addView(progressBar, lp(0, WRAP, 1f, 0).apply {
+                    leftMargin = dp(8); rightMargin = dp(8)
+                })
+                addView(totalTime, lp(WRAP, WRAP, 0f, 0))
+            }
+
+            // --- Boutons Aspect Ratio et Vitesse ---
             val modes = listOf(
-                AspectRatioFrameLayout.RESIZE_MODE_FIT to "⛶ FIT",
-                AspectRatioFrameLayout.RESIZE_MODE_FILL to "▣ FILL",
-                AspectRatioFrameLayout.RESIZE_MODE_ZOOM to "🔍 ZOOM"
+                AspectRatioFrameLayout.RESIZE_MODE_FIT to "⛶ Aspect Ratio",
+                AspectRatioFrameLayout.RESIZE_MODE_FILL to "▣ Aspect Ratio",
+                AspectRatioFrameLayout.RESIZE_MODE_ZOOM to "🔍 Aspect Ratio"
             )
             var modeIndex = 0
-            val sizeBtn = TextView(this).apply {
+            val aspectBtn = TextView(this).apply {
                 text = modes[0].second
                 textSize = 14f
                 setTextColor(Color.WHITE)
-                background = round(Color.parseColor("#99000000"), 8)
-                setPadding(dp(12), dp(6), dp(12), dp(6))
+                setPadding(dp(10), dp(8), dp(10), dp(8))
                 setOnClickListener {
                     modeIndex = (modeIndex + 1) % modes.size
                     pv.resizeMode = modes[modeIndex].first
                     text = modes[modeIndex].second
+                    showControls()
                 }
             }
+            val speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
+            var speedIndex = 2
             val speedBtn = TextView(this).apply {
-                text = "1.0x"
+                text = "⏱ The vitesse (${speeds[speedIndex]}x)"
                 textSize = 14f
                 setTextColor(Color.WHITE)
-                background = round(Color.parseColor("#99000000"), 8)
-                setPadding(dp(12), dp(6), dp(12), dp(6))
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                setOnClickListener {
+                    speedIndex = (speedIndex + 1) % speeds.size
+                    this@MainActivity.player?.setPlaybackSpeed(speeds[speedIndex])
+                    text = "⏱ The vitesse (${speeds[speedIndex]}x)"
+                    showControls()
+                }
             }
-            val bottomBar = LinearLayout(this).apply {
+            val bottomButtons = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
-                addView(sizeBtn, lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(8) })
+                setPadding(dp(12), dp(4), dp(12), dp(12))
+                addView(aspectBtn, lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(24) })
                 addView(speedBtn, lp(WRAP, WRAP, 0f, 0))
+            }
+
+            // --- Overlay regroupant tous les contrôles ---
+            val overlay = FrameLayout(this).apply {
+                setBackgroundColor(Color.parseColor("#66000000"))
+                addView(topBar, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP))
+                addView(
+                    brightBox,
+                    FrameLayout.LayoutParams(WRAP, WRAP, Gravity.START or Gravity.CENTER_VERTICAL).apply {
+                        setMargins(dp(8), 0, 0, 0)
+                    }
+                )
+                addView(
+                    volBox,
+                    FrameLayout.LayoutParams(WRAP, WRAP, Gravity.END or Gravity.CENTER_VERTICAL).apply {
+                        setMargins(0, 0, dp(8), 0)
+                    }
+                )
+                addView(
+                    centerControls,
+                    FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER)
+                )
+                val bottomArea = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(progressRow, lp(MATCH, WRAP, 0f, 0))
+                    addView(bottomButtons, lp(MATCH, WRAP, 0f, 0))
+                }
+                addView(bottomArea, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
             }
 
             val box = FrameLayout(this).apply {
                 addView(pv, FrameLayout.LayoutParams(MATCH, MATCH))
-                addView(
-                    topBar,
-                    FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP or Gravity.START).apply {
-                        setMargins(dp(8), dp(8), dp(8), dp(8))
-                    }
-                )
-                addView(
-                    bottomBar,
-                    FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-                        setMargins(dp(8), dp(8), dp(8), dp(24))
-                    }
-                )
+                addView(overlay, FrameLayout.LayoutParams(MATCH, MATCH))
             }
+
             val trackBtn = TrackPicker.attach(this, player, box, pv, 8) { true }
             setScreen(box, Color.BLACK)
             onBack = { closePlayer() }
 
-            topBar.visibility = View.GONE
-            bottomBar.visibility = View.GONE
-            trackBtn?.visibility = View.GONE
+            // --- Synchronisation temps / progression ---
+            val syncJob = scope.launch {
+                while (true) {
+                    delay(500)
+                    val p = this@MainActivity.player ?: break
+                    val dur = p.duration
+                    val pos = p.currentPosition
+                    currentTime.text = fmt(pos)
+                    totalTime.text = if (dur > 0) fmt(dur) else "00:00"
+                    if (dur > 0) {
+                        progressBar.progress = ((pos * 1000) / dur).toInt().coerceIn(0, 1000)
+                    }
+                    playPauseBtn.text = if (p.isPlaying) "⏸" else "▶"
+                }
+            }
+            progressBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, value: Int, fromUser: Boolean) {
+                    if (fromUser) {
+                        val p = this@MainActivity.player ?: return
+                        val dur = p.duration
+                        if (dur > 0) p.seekTo((dur * value / 1000).toLong())
+                    }
+                }
+                override fun onStartTrackingTouch(sb: SeekBar?) {}
+                override fun onStopTrackingTouch(sb: SeekBar?) {}
+            })
 
+            // --- Masquage automatique des contrôles ---
             var hideJob: Job? = null
+            var locked = false
             fun showControls() {
-                topBar.visibility = View.VISIBLE
-                bottomBar.visibility = View.VISIBLE
-                trackBtn?.visibility = View.VISIBLE
-                topBar.animate().alpha(1f).setDuration(200).start()
-                bottomBar.animate().alpha(1f).setDuration(200).start()
-                trackBtn?.animate()?.alpha(1f)?.setDuration(200)?.start()
+                if (locked) return
+                overlay.visibility = View.VISIBLE
+                overlay.animate().alpha(1f).setDuration(200).start()
                 hideJob?.cancel()
                 hideJob = scope.launch {
-                    delay(3000)
-                    topBar.animate().alpha(0f).setDuration(300)
-                        .withEndAction { topBar.visibility = View.GONE }.start()
-                    bottomBar.animate().alpha(0f).setDuration(300)
-                        .withEndAction { bottomBar.visibility = View.GONE }.start()
-                    trackBtn?.animate()?.alpha(0f)?.setDuration(300)
-                        ?.withEndAction { trackBtn.visibility = View.GONE }?.start()
+                    delay(4000)
+                    overlay.animate().alpha(0f).setDuration(300)
+                        .withEndAction { overlay.visibility = View.GONE }.start()
                 }
+            }
+            lockBtn.setOnClickListener {
+                locked = !locked
+                lockBtn.text = if (locked) "🔓" else "🔒"
+                if (locked) {
+                    overlay.animate().alpha(0f).setDuration(300)
+                        .withEndAction { overlay.visibility = View.GONE }.start()
+                } else {
+                    showControls()
+                }
+            }
+            gearBtn.setOnClickListener {
+                toast("Réglages (bientôt disponible)")
             }
 
             pv.setOnTouchListener { _, event ->
-                if (event.action == MotionEvent.ACTION_UP) showControls()
+                if (event.action == MotionEvent.ACTION_UP) {
+                    if (overlay.visibility != View.VISIBLE) {
+                        showControls()
+                    } else if (!locked) {
+                        // cache si déjà visible
+                        hideJob?.cancel()
+                        overlay.animate().alpha(0f).setDuration(200)
+                            .withEndAction { overlay.visibility = View.GONE }.start()
+                    }
+                }
                 false
             }
-            box.setOnTouchListener { _, event ->
-                if (event.action == MotionEvent.ACTION_UP) showControls()
-                false
+            overlay.setOnClickListener { showControls() }
+
+            // Nettoyage à la fermeture du lecteur
+            openPv?.let {
+                // Rien de plus, le scope est annulé à onDestroy
             }
 
             play(url, key)
