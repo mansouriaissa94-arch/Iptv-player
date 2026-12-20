@@ -829,8 +829,8 @@ class MainActivity : AppCompatActivity() {
             refresh()
         }
 
-        // Plein écran avec flèche + bouton 🌐 cachés, réapparaissant au toucher
-        fun openPlayer(url: String, key: String) {
+        // Plein écran avec flèche + titre + bouton 🌐 cachés, réapparaissant au toucher
+        fun openPlayer(url: String, key: String, displayName: String) {
             val pv = PlayerView(this).apply {
                 player = this@MainActivity.player
                 setBackgroundColor(Color.BLACK)
@@ -844,11 +844,26 @@ class MainActivity : AppCompatActivity() {
                 setPadding(dp(14), dp(6), dp(14), dp(6))
                 setOnClickListener { closePlayer() }
             }
+            val playerTitle = TextView(this).apply {
+                text = displayName
+                textSize = 18f
+                setTextColor(Color.WHITE)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                background = round(Color.parseColor("#99000000"), 8)
+                setPadding(dp(12), dp(6), dp(12), dp(6))
+            }
+            val topBar = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(closeBtn, lp(WRAP, WRAP, 0f, 0))
+                addView(playerTitle, lp(0, WRAP, 1f, 0).apply { leftMargin = dp(8) })
+            }
             val box = FrameLayout(this).apply {
                 addView(pv, FrameLayout.LayoutParams(MATCH, MATCH))
                 addView(
-                    closeBtn,
-                    FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START).apply {
+                    topBar,
+                    FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP or Gravity.START).apply {
                         setMargins(dp(8), dp(8), dp(8), dp(8))
                     }
                 )
@@ -857,37 +872,31 @@ class MainActivity : AppCompatActivity() {
             setScreen(box, Color.BLACK)
             onBack = { closePlayer() }
 
-            // Cache initialement les deux boutons
-            closeBtn.visibility = View.GONE
+            topBar.visibility = View.GONE
             trackBtn?.visibility = View.GONE
 
             var hideJob: Job? = null
             fun showControls() {
-                closeBtn.visibility = View.VISIBLE
+                topBar.visibility = View.VISIBLE
                 trackBtn?.visibility = View.VISIBLE
-                closeBtn.animate().alpha(1f).setDuration(200).start()
+                topBar.animate().alpha(1f).setDuration(200).start()
                 trackBtn?.animate()?.alpha(1f)?.setDuration(200)?.start()
                 hideJob?.cancel()
                 hideJob = scope.launch {
                     delay(3000)
-                    closeBtn.animate().alpha(0f).setDuration(300)
-                        .withEndAction { closeBtn.visibility = View.GONE }.start()
+                    topBar.animate().alpha(0f).setDuration(300)
+                        .withEndAction { topBar.visibility = View.GONE }.start()
                     trackBtn?.animate()?.alpha(0f)?.setDuration(300)
                         ?.withEndAction { trackBtn.visibility = View.GONE }?.start()
                 }
             }
 
-            // Intercepte le toucher sur la surface vidéo
             pv.setOnTouchListener { _, event ->
-                if (event.action == MotionEvent.ACTION_UP) {
-                    showControls()
-                }
+                if (event.action == MotionEvent.ACTION_UP) showControls()
                 false
             }
             box.setOnTouchListener { _, event ->
-                if (event.action == MotionEvent.ACTION_UP) {
-                    showControls()
-                }
+                if (event.action == MotionEvent.ACTION_UP) showControls()
                 false
             }
 
@@ -922,11 +931,19 @@ class MainActivity : AppCompatActivity() {
                     }
                     inEpisodes -> {
                         addRecent("ep:${item.id}")
-                        openPlayer(a.episodeUrl(item.id, item.ext), "ep:${item.id}")
+                        openPlayer(
+                            a.episodeUrl(item.id, item.ext),
+                            "ep:${item.id}",
+                            "$seriesName - ${item.name}"
+                        )
                     }
                     mode == "vod" -> {
                         addRecent("vod:${item.id}")
-                        openPlayer(a.movieUrl(item.id, item.ext), "vod:${item.id}")
+                        openPlayer(
+                            a.movieUrl(item.id, item.ext),
+                            "vod:${item.id}",
+                            item.name
+                        )
                     }
                     else -> scope.launch {
                         try {
