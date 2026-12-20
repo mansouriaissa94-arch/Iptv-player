@@ -893,7 +893,7 @@ class MainActivity : AppCompatActivity() {
                 built.setOnFocusChangeListener { v, hasFocus ->
                     if (hasFocus) {
                         v.animate().scaleX(1.04f).scaleY(1.04f).setDuration(100).start()
-                        (v.parent as? View)?.requestChildFocus(v, v)
+                        (v.parent as? ViewGroup)?.requestChildFocus(v, v)
                     } else {
                         v.animate().scaleX(1f).scaleY(1f).setDuration(100).start()
                     }
