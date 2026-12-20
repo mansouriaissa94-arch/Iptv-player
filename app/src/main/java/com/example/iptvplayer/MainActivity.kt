@@ -11,6 +11,7 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
@@ -33,12 +34,12 @@ import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.widget.AbsListView
-import android.widget.ArrayAdapter
 import android.widget.BaseAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.GridView
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
@@ -208,7 +209,7 @@ class MainActivity : AppCompatActivity() {
         isAllCaps = false
     }
 
-    // ---------- Icônes dessinées en code (lecteur) ----------
+    // ---------- Icônes dessinées en code ----------
 
     private inner class IconView(ctx: Context, initial: String) : View(ctx) {
         var kind: String = initial
@@ -261,6 +262,59 @@ class MainActivity : AppCompatActivity() {
                     path.moveTo(11f, 6f)
                     path.lineTo(5f, 12f)
                     path.lineTo(11f, 18f)
+                    c.drawPath(path, p)
+                }
+                "tv" -> {
+                    stroke(1.9f)
+                    rf.set(3f, 7f, 21f, 20f)
+                    c.drawRoundRect(rf, 2.5f, 2.5f, p)
+                    c.drawLine(8f, 2.8f, 12f, 7f, p)
+                    c.drawLine(16f, 2.8f, 12f, 7f, p)
+                }
+                "clapper" -> {
+                    stroke(1.9f)
+                    rf.set(3f, 10f, 21f, 21f)
+                    c.drawRoundRect(rf, 2f, 2f, p)
+                    path.reset()
+                    path.moveTo(3f, 6.5f)
+                    path.lineTo(20.5f, 3f)
+                    path.lineTo(21f, 7f)
+                    path.lineTo(3.5f, 10f)
+                    path.close()
+                    c.drawPath(path, p)
+                    c.drawLine(8f, 5.6f, 9.4f, 9.2f, p)
+                    c.drawLine(13f, 4.6f, 14.4f, 8.2f, p)
+                }
+                "reel" -> {
+                    stroke(1.9f)
+                    rf.set(4f, 3f, 20f, 21f)
+                    c.drawRoundRect(rf, 2f, 2f, p)
+                    c.drawLine(8.5f, 3f, 8.5f, 21f, p)
+                    c.drawLine(15.5f, 3f, 15.5f, 21f, p)
+                    for (y in floatArrayOf(7.5f, 12f, 16.5f)) {
+                        c.drawLine(4f, y, 8.5f, y, p)
+                        c.drawLine(15.5f, y, 20f, y, p)
+                    }
+                }
+                "user" -> {
+                    stroke(1.9f)
+                    c.drawCircle(12f, 8f, 4f, p)
+                    rf.set(4f, 14f, 20f, 30f)
+                    c.drawArc(rf, 180f, 180f, false, p)
+                }
+                "exit" -> {
+                    stroke(1.9f)
+                    path.reset()
+                    path.moveTo(10f, 4f)
+                    path.lineTo(5f, 4f)
+                    path.lineTo(5f, 20f)
+                    path.lineTo(10f, 20f)
+                    c.drawPath(path, p)
+                    c.drawLine(10f, 12f, 20f, 12f, p)
+                    path.reset()
+                    path.moveTo(16f, 8f)
+                    path.lineTo(20f, 12f)
+                    path.lineTo(16f, 16f)
                     c.drawPath(path, p)
                 }
                 "gear" -> {
@@ -467,6 +521,40 @@ class MainActivity : AppCompatActivity() {
             ).apply { shape = GradientDrawable.OVAL }
         }
 
+    // ---------- Barre d'icônes à gauche ----------
+
+    private fun railButton(kind: String, selected: Boolean, onClick: () -> Unit): View {
+        val ic = icon(kind, 10)
+        ic.tint = if (selected) CYAN else Color.WHITE
+        if (selected) ic.background = round(Color.parseColor("#33FFFFFF"), 12)
+        ic.setOnClickListener { onClick() }
+        return ic
+    }
+
+    private fun buildRail(
+        current: String,
+        onFavorites: () -> Unit,
+        go: (String) -> Unit
+    ): LinearLayout {
+        val rail = LinearLayout(this)
+        rail.orientation = LinearLayout.VERTICAL
+        rail.gravity = Gravity.CENTER
+        rail.setBackgroundColor(Color.parseColor("#80000000"))
+        rail.setPadding(dp(8), dp(8), dp(8), dp(8))
+        fun add(v: View) {
+            val params = lp(dp(44), dp(44), 0f, 0)
+            params.topMargin = dp(6)
+            params.bottomMargin = dp(6)
+            rail.addView(v, params)
+        }
+        add(railButton("tv", current == "live") { if (current != "live") go("live") })
+        add(railButton("clapper", current == "vod") { if (current != "vod") go("vod") })
+        add(railButton("reel", current == "series") { if (current != "series") go("series") })
+        add(railButton("user", false) { onFavorites() })
+        add(railButton("exit", false) { showLogin(false) })
+        return rail
+    }
+
     private fun currentBrightness(): Float {
         val b = window.attributes.screenBrightness
         if (b >= 0f) return b
@@ -652,20 +740,7 @@ class MainActivity : AppCompatActivity() {
         player?.stop()
     }
 
-    // ---------- Adaptateurs ----------
-
-    private fun catAdapter(data: List<String>, sel: () -> Int) =
-        object : ArrayAdapter<String>(this@MainActivity, android.R.layout.simple_list_item_1, data) {
-            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                val v = super.getView(position, convertView, parent) as TextView
-                v.setTextColor(Color.WHITE)
-                v.textSize = 14f
-                v.maxLines = 2
-                v.background = if (position == sel()) gradientBg(8) else round(CARD, 8)
-                v.setPadding(dp(12), dp(10), dp(12), dp(10))
-                return v
-            }
-        }
+    // ---------- Adaptateur des affiches et des chaînes ----------
 
     private fun itemAdapter(
         items: List<XItem>,
@@ -706,8 +781,8 @@ class MainActivity : AppCompatActivity() {
                     ellipsize = TextUtils.TruncateAt.END
                 }
                 val star = TextView(ctx).apply {
-                    textSize = 22f
-                    setPadding(dp(8), dp(2), dp(8), dp(2))
+                    textSize = if (asGrid) 17f else 22f
+                    setPadding(dp(7), dp(1), dp(7), dp(1))
                     background = round(Color.parseColor("#99000000"), 14)
                     visibility = if (showStar) View.VISIBLE else View.GONE
                 }
@@ -725,7 +800,7 @@ class MainActivity : AppCompatActivity() {
                     built = LinearLayout(ctx).apply {
                         orientation = LinearLayout.VERTICAL
                         setPadding(dp(4), dp(4), dp(4), dp(4))
-                        addView(posterBox, LinearLayout.LayoutParams(MATCH, dp(160)))
+                        addView(posterBox, LinearLayout.LayoutParams(MATCH, dp(150)))
                         addView(name, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(4) })
                         addView(sub, lp(MATCH, WRAP, 0f, 0))
                     }
@@ -740,7 +815,7 @@ class MainActivity : AppCompatActivity() {
                     val row = LinearLayout(ctx).apply {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL
-                        background = round(CARD, 10)
+                        background = round(Color.parseColor("#CC181C26"), 10)
                         setPadding(dp(8), dp(6), dp(8), dp(6))
                         addView(img, lp(imgW, dp(56), 0f, 0))
                         addView(texts, lp(0, WRAP, 1f, 0).apply { leftMargin = dp(10) })
@@ -1005,7 +1080,7 @@ class MainActivity : AppCompatActivity() {
                     cacheSeries = null
                     cacheEpisodes.clear()
                     cacheInfo.clear()
-                    showHome()
+                    showSection("vod")
                 } else {
                     toast("Identifiants refusés ou compte expiré")
                 }
@@ -1015,55 +1090,12 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // ---------- Accueil ----------
-
-    private fun showHome() {
-        stopPlayback()
-        onBack = null
-
-        val name = (getSharedPreferences("xtream", Context.MODE_PRIVATE)
-            .getString("name", "") ?: "").trim()
-        val greeting = if (name.isEmpty()) "Que voulez-vous regarder ?"
-        else "Bonjour $name, que voulez-vous regarder ?"
-
-        fun card(emoji: String, title: String, mode: String) = TextView(this).apply {
-            text = "$emoji\n$title"
-            textSize = 22f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            background = outline(CARD, 18)
-            setOnClickListener { showSection(mode) }
-        }
-
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(card("📺", "TV en direct", "live"), lp(0, MATCH, 1f, 10))
-            addView(card("🎬", "Films", "vod"), lp(0, MATCH, 1f, 10))
-            addView(card("🍿", "Séries", "series"), lp(0, MATCH, 1f, 10))
-        }
-        val logout = button("Déconnexion", CARD)
-        logout.setOnClickListener { showLogin(false) }
-
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(24), dp(16), dp(24), dp(16))
-            addView(label(greeting, 20f), lp(WRAP, WRAP, 0f, 6))
-            addView(row, lp(MATCH, 0, 1f))
-            addView(logout, lp(WRAP, WRAP, 0f, 6))
-        }
-        setScreen(root)
-    }
-
     // ---------- Section : TV, Films, Séries ----------
 
     private fun showSection(mode: String) {
         val a = api ?: return
+        stopPlayback()
         val live = mode == "live"
-        val title = when (mode) {
-            "live" -> "TV en direct"
-            "vod" -> "Films"
-            else -> "Séries"
-        }
 
         var entries: List<Pair<String, String>> =
             listOf(CAT_FAV to "⭐ Favoris", CAT_RECENT to "🕒 Récents", CAT_ALL to "Tout")
@@ -1078,18 +1110,49 @@ class MainActivity : AppCompatActivity() {
         var pillJob: Job? = null
         var detailJob: Job? = null
         var returnAction: (() -> Unit)? = null
+        var lastBack = 0L
+        var bgUrl: String? = null
 
-        val back = button("←", CARD)
-        val titleView = label(title, 18f).apply {
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
+        // ----- Fond flou (affiche en cours) -----
+        val bgImg = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            alpha = 0.55f
+            if (Build.VERSION.SDK_INT >= 31) {
+                setRenderEffect(
+                    RenderEffect.createBlurEffect(30f, 30f, Shader.TileMode.CLAMP)
+                )
+            }
         }
+        val scrim = View(this).apply { setBackgroundColor(Color.parseColor("#B30B0D12")) }
+
+        fun setBackdrop(url: String?) {
+            if (url.isNullOrBlank() || url == bgUrl) return
+            bgUrl = url
+            bgImg.load(url, imageLoader) {
+                size(dp(240), dp(240))
+                crossfade(300)
+            }
+        }
+
+        // ----- Recherche et catégories en haut -----
         val search = field("Rechercher...")
-        val catList = ListView(this).apply {
-            divider = ColorDrawable(Color.TRANSPARENT)
-            dividerHeight = dp(4)
-            setSelector(android.R.color.transparent)
+        val chipsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
+        val chipsScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(chipsRow, FrameLayout.LayoutParams(WRAP, WRAP))
+        }
+        val topRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(4))
+            addView(search, lp(dp(170), WRAP, 0f, 0))
+            addView(chipsScroll, lp(0, WRAP, 1f, 0).apply { leftMargin = dp(10) })
+        }
+
+        // ----- Liste ou grille -----
         val grid: GridView? = if (live) null else GridView(this).apply {
             numColumns = GridView.AUTO_FIT
             columnWidth = dp(110)
@@ -1103,6 +1166,7 @@ class MainActivity : AppCompatActivity() {
             dividerHeight = dp(4)
             setSelector(android.R.color.transparent)
         }
+
         val fsButton = TextView(this).apply {
             text = "⛶"
             textSize = 22f
@@ -1149,7 +1213,6 @@ class MainActivity : AppCompatActivity() {
                     inCat && (q.isEmpty() || it.name.contains(q, true))
                 }
             }
-            titleView.text = title
             val adapter = itemAdapter(
                 shown,
                 asGrid = !live,
@@ -1166,42 +1229,78 @@ class MainActivity : AppCompatActivity() {
                 }
             )
             itemsView.setAdapter(adapter)
+            if (!live) setBackdrop(shown.firstOrNull()?.icon)
         }
 
-        val header = LinearLayout(this).apply {
+        fun rebuildChips() {
+            chipsRow.removeAllViews()
+            entries.forEachIndexed { i, e ->
+                val sel = i == selected
+                val chip = TextView(this).apply {
+                    text = e.second
+                    textSize = 14f
+                    setTextColor(Color.WHITE)
+                    maxLines = 1
+                    background = if (sel) gradientBg(18)
+                    else outline(Color.parseColor("#99181C26"), 18)
+                    setPadding(dp(16), dp(8), dp(16), dp(8))
+                    setOnClickListener {
+                        selected = i
+                        rebuildChips()
+                        refresh()
+                        if (entries[i].first == CAT_FAV && shown.isEmpty()) {
+                            toast("Aucun favori : touchez l'étoile ☆ sur un élément")
+                        }
+                        if (entries[i].first == CAT_RECENT && shown.isEmpty()) {
+                            toast("Aucun élément récent pour l'instant")
+                        }
+                    }
+                }
+                chipsRow.addView(chip, lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(8) })
+            }
+        }
+
+        fun showFavorites() {
+            selected = 0
+            rebuildChips()
+            refresh()
+            val n = (getSharedPreferences("xtream", Context.MODE_PRIVATE)
+                .getString("name", "") ?: "").trim()
+            toast(if (n.isEmpty()) "Vos favoris" else "Bonjour $n : vos favoris")
+        }
+
+        val rail = buildRail(mode, { showFavorites() }, { showSection(it) })
+
+        val body = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            addView(back, lp(dp(52), WRAP, 0f, 4))
-            addView(titleView, lp(0, WRAP, 1f, 6))
-        }
-        val col1 = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(header, lp(MATCH, WRAP, 0f, 0))
-            addView(catList, lp(MATCH, 0, 1f, 0))
-        }
-        val col2 = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(search, lp(MATCH, WRAP, 0f, 0))
-            addView(itemsView, lp(MATCH, 0, 1f, 0))
-        }
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-            addView(col1, lp(0, MATCH, 3f, 2))
             if (playerBox != null) {
-                addView(col2, lp(0, MATCH, 4f, 2))
+                addView(itemsView, lp(0, MATCH, 4f, 2))
                 addView(playerBox, lp(0, MATCH, 5f, 4))
             } else {
-                addView(col2, lp(0, MATCH, 9f, 2))
+                addView(itemsView, lp(MATCH, MATCH, 0f, 4))
             }
+        }
+        val main = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(topRow, lp(MATCH, WRAP, 0f, 0))
+            addView(body, lp(MATCH, 0, 1f, 0))
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(rail, LinearLayout.LayoutParams(WRAP, MATCH))
+            addView(main, lp(0, MATCH, 1f, 0))
+        }
+        val root = FrameLayout(this).apply {
+            addView(bgImg, FrameLayout.LayoutParams(MATCH, MATCH))
+            addView(scrim, FrameLayout.LayoutParams(MATCH, MATCH))
+            addView(content, FrameLayout.LayoutParams(MATCH, MATCH))
         }
 
         fun setFullscreen(on: Boolean) {
             fullscreen = on
-            col1.visibility = if (on) View.GONE else View.VISIBLE
-            col2.visibility = if (on) View.GONE else View.VISIBLE
-            val pad = if (on) 0 else dp(8)
-            root.setPadding(pad, pad, pad, pad)
+            rail.visibility = if (on) View.GONE else View.VISIBLE
+            topRow.visibility = if (on) View.GONE else View.VISIBLE
+            itemsView.visibility = if (on) View.GONE else View.VISIBLE
             fsButton.text = if (on) "✕" else "⛶"
             liveTrackBtn?.visibility = if (on) View.GONE else View.VISIBLE
         }
@@ -1210,7 +1309,13 @@ class MainActivity : AppCompatActivity() {
             if (fullscreen) {
                 setFullscreen(false)
             } else {
-                showHome()
+                val now = System.currentTimeMillis()
+                if (now - lastBack < 2000) {
+                    finish()
+                } else {
+                    lastBack = now
+                    toast("Appuyez encore pour quitter")
+                }
             }
         }
 
@@ -1608,7 +1713,7 @@ class MainActivity : AppCompatActivity() {
             addRecent(favKey)
 
             // Fond : image du film, assombrie
-            val bgImg = ImageView(this).apply {
+            val dBg = ImageView(this).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 alpha = 0.4f
             }
@@ -1639,7 +1744,7 @@ class MainActivity : AppCompatActivity() {
                 toggleFav(favKey)
                 paintHeart()
             }
-            val topBar = LinearLayout(this).apply {
+            val dTopBar = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(14), dp(10), dp(14), dp(6))
@@ -1726,7 +1831,7 @@ class MainActivity : AppCompatActivity() {
             }
             val epList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
-            val content = LinearLayout(this).apply {
+            val dContent = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(18), dp(6), dp(18), dp(24))
                 addView(topPart, lp(MATCH, WRAP, 0f, 0))
@@ -1738,18 +1843,18 @@ class MainActivity : AppCompatActivity() {
                     addView(epList, lp(MATCH, WRAP, 0f, 0))
                 }
             }
-            val scroll = ScrollView(this).apply {
+            val dScroll = ScrollView(this).apply {
                 isFillViewport = false
-                addView(content, ViewGroup.LayoutParams(MATCH, WRAP))
+                addView(dContent, ViewGroup.LayoutParams(MATCH, WRAP))
             }
-            val column = LinearLayout(this).apply {
+            val dColumn = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(topBar, lp(MATCH, WRAP, 0f, 0))
-                addView(scroll, lp(MATCH, 0, 1f, 0))
+                addView(dTopBar, lp(MATCH, WRAP, 0f, 0))
+                addView(dScroll, lp(MATCH, 0, 1f, 0))
             }
             val page = FrameLayout(this).apply {
-                addView(bgImg, FrameLayout.LayoutParams(MATCH, MATCH))
-                addView(column, FrameLayout.LayoutParams(MATCH, MATCH))
+                addView(dBg, FrameLayout.LayoutParams(MATCH, MATCH))
+                addView(dColumn, FrameLayout.LayoutParams(MATCH, MATCH))
             }
 
             // ----- Remplissage avec les infos reçues du serveur -----
@@ -1785,7 +1890,7 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 val bg = info.backdrop ?: info.poster ?: item.icon
-                if (!bg.isNullOrBlank()) bgImg.load(bg, imageLoader) { crossfade(150) }
+                if (!bg.isNullOrBlank()) dBg.load(bg, imageLoader) { crossfade(150) }
                 val pst = info.poster
                 if (item.icon.isNullOrBlank() && !pst.isNullOrBlank()) {
                     poster.load(pst, imageLoader) { crossfade(150) }
@@ -1903,21 +2008,23 @@ class MainActivity : AppCompatActivity() {
         }
 
         sectionBack = { goBack() }
-        back.setOnClickListener { goBack() }
         fsButton.setOnClickListener { setFullscreen(!fullscreen) }
         search.doAfterTextChanged { refresh() }
 
-        catList.setOnItemClickListener { _, _, pos, _ ->
-            selected = pos
-            (catList.adapter as BaseAdapter).notifyDataSetChanged()
-            refresh()
-            if (entries[pos].first == CAT_FAV && shown.isEmpty()) {
-                toast("Aucun favori : touchez l'étoile ☆ sur un élément")
+        itemsView.setOnScrollListener(object : AbsListView.OnScrollListener {
+            override fun onScrollStateChanged(view: AbsListView?, scrollState: Int) {}
+
+            override fun onScroll(
+                view: AbsListView?,
+                firstVisibleItem: Int,
+                visibleItemCount: Int,
+                totalItemCount: Int
+            ) {
+                if (!live && firstVisibleItem in shown.indices) {
+                    setBackdrop(shown[firstVisibleItem].icon)
+                }
             }
-            if (entries[pos].first == CAT_RECENT && shown.isEmpty()) {
-                toast("Aucun élément récent pour l'instant")
-            }
-        }
+        })
 
         itemsView.setOnItemClickListener { _, _, pos, _ ->
             if (pos < shown.size) {
@@ -1933,8 +2040,7 @@ class MainActivity : AppCompatActivity() {
 
         setScreen(root)
         onBack = sectionBack
-
-        catList.adapter = catAdapter(entries.map { it.second }) { selected }
+        rebuildChips()
 
         val cachedCats = when (mode) {
             "live" -> cacheLiveCats
@@ -1953,7 +2059,7 @@ class MainActivity : AppCompatActivity() {
             ) + cachedCats.map { it.id to it.name }
             selected = 2
             all = cachedItems
-            catList.adapter = catAdapter(entries.map { it.second }) { selected }
+            rebuildChips()
             refresh()
             return
         }
@@ -1973,7 +2079,7 @@ class MainActivity : AppCompatActivity() {
                     CAT_ALL to "Tout"
                 ) + categories.map { it.id to it.name }
                 selected = 2
-                catList.adapter = catAdapter(entries.map { it.second }) { selected }
+                rebuildChips()
 
                 val items = withContext(Dispatchers.IO) {
                     when (mode) {
