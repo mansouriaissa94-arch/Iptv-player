@@ -3,9 +3,14 @@ package com.example.iptvplayer
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.content.Context
+import android.content.Intent
 import android.content.res.ColorStateList
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
@@ -13,6 +18,7 @@ import android.graphics.drawable.GradientDrawable
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
@@ -166,6 +172,291 @@ class MainActivity : AppCompatActivity() {
         isAllCaps = false
     }
 
+    // ---------- Icônes dessinées en code (lecteur) ----------
+
+    private inner class IconView(ctx: Context, initial: String) : View(ctx) {
+        var kind: String = initial
+            set(v) {
+                field = v
+                invalidate()
+            }
+        var tint: Int = Color.WHITE
+            set(v) {
+                field = v
+                invalidate()
+            }
+
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        private val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        private val path = Path()
+        private val rf = RectF()
+
+        private fun stroke(w: Float) {
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = w
+            p.color = tint
+        }
+
+        private fun fill() {
+            p.style = Paint.Style.FILL
+            p.color = tint
+        }
+
+        override fun onDraw(c: Canvas) {
+            val aw = (width - paddingLeft - paddingRight).toFloat()
+            val ah = (height - paddingTop - paddingBottom).toFloat()
+            val s = minOf(aw, ah)
+            if (s <= 0f) return
+            c.save()
+            c.translate(paddingLeft + (aw - s) / 2f, paddingTop + (ah - s) / 2f)
+            c.scale(s / 24f, s / 24f)
+
+            when (kind) {
+                "back" -> {
+                    stroke(2.4f)
+                    c.drawLine(19f, 12f, 5f, 12f, p)
+                    path.reset()
+                    path.moveTo(11f, 6f)
+                    path.lineTo(5f, 12f)
+                    path.lineTo(11f, 18f)
+                    c.drawPath(path, p)
+                }
+                "gear" -> {
+                    stroke(3.6f)
+                    c.drawCircle(12f, 12f, 5.4f, p)
+                    fill()
+                    for (i in 0 until 8) {
+                        c.save()
+                        c.rotate(i * 45f, 12f, 12f)
+                        rf.set(10.4f, 2.2f, 13.6f, 6f)
+                        c.drawRoundRect(rf, 0.8f, 0.8f, p)
+                        c.restore()
+                    }
+                }
+                "sun" -> {
+                    stroke(1.9f)
+                    c.drawCircle(12f, 12f, 4.2f, p)
+                    for (i in 0 until 8) {
+                        c.save()
+                        c.rotate(i * 45f, 12f, 12f)
+                        c.drawLine(12f, 2.6f, 12f, 5.2f, p)
+                        c.restore()
+                    }
+                }
+                "speaker" -> {
+                    fill()
+                    path.reset()
+                    path.moveTo(3f, 9f)
+                    path.lineTo(7f, 9f)
+                    path.lineTo(12f, 4.5f)
+                    path.lineTo(12f, 19.5f)
+                    path.lineTo(7f, 15f)
+                    path.lineTo(3f, 15f)
+                    path.close()
+                    c.drawPath(path, p)
+                    stroke(1.9f)
+                    rf.set(12f - 3.6f, 12f - 3.6f, 12f + 3.6f, 12f + 3.6f)
+                    c.drawArc(rf, -50f, 100f, false, p)
+                    rf.set(12f - 7f, 12f - 7f, 12f + 7f, 12f + 7f)
+                    c.drawArc(rf, -50f, 100f, false, p)
+                }
+                "lock", "unlock" -> {
+                    fill()
+                    rf.set(5f, 11f, 19f, 21f)
+                    c.drawRoundRect(rf, 2.2f, 2.2f, p)
+                    stroke(2.2f)
+                    rf.set(8.2f, 3.2f, 15.8f, 10.8f)
+                    c.drawArc(rf, 180f, 180f, false, p)
+                    c.drawLine(8.2f, 7f, 8.2f, 11f, p)
+                    if (kind == "lock") c.drawLine(15.8f, 7f, 15.8f, 11f, p)
+                    p.style = Paint.Style.FILL
+                    p.color = Color.parseColor("#B3000000")
+                    c.drawCircle(12f, 15.2f, 1.6f, p)
+                }
+                "cast" -> {
+                    stroke(1.9f)
+                    path.reset()
+                    path.moveTo(3f, 8f)
+                    path.lineTo(3f, 5f)
+                    path.lineTo(21f, 5f)
+                    path.lineTo(21f, 19f)
+                    path.lineTo(14f, 19f)
+                    c.drawPath(path, p)
+                    rf.set(3f - 4f, 19f - 4f, 3f + 4f, 19f + 4f)
+                    c.drawArc(rf, -90f, 90f, false, p)
+                    rf.set(3f - 8f, 19f - 8f, 3f + 8f, 19f + 8f)
+                    c.drawArc(rf, -90f, 90f, false, p)
+                    fill()
+                    c.drawCircle(3f, 19f, 1.4f, p)
+                }
+                "replay10", "forward10" -> {
+                    val fwd = kind == "forward10"
+                    stroke(1.9f)
+                    rf.set(4.5f, 5.5f, 19.5f, 20.5f)
+                    if (fwd) c.drawArc(rf, -90f, -300f, false, p)
+                    else c.drawArc(rf, -90f, 300f, false, p)
+                    fill()
+                    path.reset()
+                    if (fwd) {
+                        path.moveTo(15.2f, 5.5f)
+                        path.lineTo(11f, 2.6f)
+                        path.lineTo(11f, 8.4f)
+                    } else {
+                        path.moveTo(8.8f, 5.5f)
+                        path.lineTo(13f, 2.6f)
+                        path.lineTo(13f, 8.4f)
+                    }
+                    path.close()
+                    c.drawPath(path, p)
+                    tp.color = tint
+                    tp.textSize = 5.6f
+                    c.drawText(if (fwd) "+10s" else "-10s", 12f, 15.4f, tp)
+                }
+                "pause" -> {
+                    fill()
+                    rf.set(6f, 4f, 10.4f, 20f)
+                    c.drawRoundRect(rf, 1.2f, 1.2f, p)
+                    rf.set(13.6f, 4f, 18f, 20f)
+                    c.drawRoundRect(rf, 1.2f, 1.2f, p)
+                }
+                "play" -> {
+                    p.style = Paint.Style.FILL_AND_STROKE
+                    p.strokeWidth = 2.4f
+                    p.color = tint
+                    path.reset()
+                    path.moveTo(7.5f, 5f)
+                    path.lineTo(19f, 12f)
+                    path.lineTo(7.5f, 19f)
+                    path.close()
+                    c.drawPath(path, p)
+                }
+                "aspect" -> {
+                    fill()
+                    rf.set(2f, 4.5f, 22f, 19.5f)
+                    c.drawRoundRect(rf, 2f, 2f, p)
+                    p.style = Paint.Style.STROKE
+                    p.strokeWidth = 1.9f
+                    p.color = Color.BLACK
+                    path.reset()
+                    path.moveTo(6.2f, 11.5f)
+                    path.lineTo(6.2f, 8.2f)
+                    path.lineTo(9.8f, 8.2f)
+                    c.drawPath(path, p)
+                    path.reset()
+                    path.moveTo(17.8f, 12.5f)
+                    path.lineTo(17.8f, 15.8f)
+                    path.lineTo(14.2f, 15.8f)
+                    c.drawPath(path, p)
+                }
+                "speed" -> {
+                    stroke(2.4f)
+                    rf.set(3f, 5f, 21f, 23f)
+                    c.drawArc(rf, 180f, 180f, false, p)
+                    c.drawLine(12f, 14f, 16.5f, 9f, p)
+                    fill()
+                    c.drawCircle(12f, 14f, 1.8f, p)
+                }
+                else -> {}
+            }
+            c.restore()
+        }
+    }
+
+    // Curseur vertical (luminosité, volume)
+    private inner class VSlider(ctx: Context) : View(ctx) {
+        var value: Float = 0.5f
+            set(v) {
+                field = v.coerceIn(0f, 1f)
+                invalidate()
+            }
+        var onChange: ((Float) -> Unit)? = null
+
+        private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#66FFFFFF")
+        }
+        private val fillP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+        private val r = RectF()
+
+        override fun onDraw(c: Canvas) {
+            val bw = dp(8).toFloat()
+            val cx = width / 2f
+            val top = dp(2).toFloat()
+            val bottom = height - dp(2).toFloat()
+            r.set(cx - bw / 2f, top, cx + bw / 2f, bottom)
+            c.drawRoundRect(r, bw / 2f, bw / 2f, track)
+            val fh = (bottom - top) * value
+            if (fh > 0f) {
+                r.set(cx - bw / 2f, bottom - fh, cx + bw / 2f, bottom)
+                c.drawRoundRect(r, bw / 2f, bw / 2f, fillP)
+            }
+        }
+
+        private fun update(y: Float) {
+            val top = dp(2).toFloat()
+            val bottom = height - dp(2).toFloat()
+            val range = bottom - top
+            if (range <= 0f) return
+            value = 1f - ((y - top) / range)
+            onChange?.invoke(value)
+        }
+
+        override fun onTouchEvent(e: MotionEvent): Boolean {
+            val a = e.actionMasked
+            if (a == MotionEvent.ACTION_DOWN) {
+                parent?.requestDisallowInterceptTouchEvent(true)
+                update(e.y)
+            } else if (a == MotionEvent.ACTION_MOVE) {
+                update(e.y)
+            }
+            return true
+        }
+    }
+
+    private fun icon(kind: String, padDp: Int = 0): IconView =
+        IconView(this, kind).apply {
+            setPadding(dp(padDp), dp(padDp), dp(padDp), dp(padDp))
+        }
+
+    private fun circleIcon(kind: String, padDp: Int): IconView =
+        icon(kind, padDp).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.parseColor("#4338CA"), Color.parseColor("#7C4DFF"))
+            ).apply { shape = GradientDrawable.OVAL }
+        }
+
+    private fun currentBrightness(): Float {
+        val b = window.attributes.screenBrightness
+        if (b >= 0f) return b
+        return try {
+            Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS) / 255f
+        } catch (e: Exception) {
+            0.5f
+        }
+    }
+
+    private fun resetBrightness() {
+        val a = window.attributes
+        a.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        window.attributes = a
+    }
+
+    private fun openCast() {
+        try {
+            startActivity(Intent(Settings.ACTION_CAST_SETTINGS))
+        } catch (e: Exception) {
+            toast("Diffusion non disponible sur cet appareil")
+        }
+    }
+
+    // ---------- Plein écran : toute la place sauf la bande de l'encoche ----------
+
     private fun setupEdgeToEdge() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         if (Build.VERSION.SDK_INT >= 28) {
@@ -214,6 +505,8 @@ class MainActivity : AppCompatActivity() {
         val sec = s % 60
         return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%02d:%02d".format(m, sec)
     }
+
+    // ---------- Favoris, récents, reprise ----------
 
     private fun isFavorite(key: String): Boolean =
         getSharedPreferences("fav", Context.MODE_PRIVATE)
@@ -264,6 +557,8 @@ class MainActivity : AppCompatActivity() {
         currentKey = null
         player?.stop()
     }
+
+    // ---------- Adaptateurs ----------
 
     private fun catAdapter(data: List<String>, sel: () -> Int) =
         object : ArrayAdapter<String>(this@MainActivity, android.R.layout.simple_list_item_1, data) {
@@ -398,6 +693,8 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // ---------- Cycle de vie ----------
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setupEdgeToEdge()
@@ -416,6 +713,8 @@ class MainActivity : AppCompatActivity() {
         }
         showSplash()
     }
+
+    // ---------- Animation de démarrage ----------
 
     private fun showSplash() {
         onBack = null
@@ -500,6 +799,8 @@ class MainActivity : AppCompatActivity() {
             showLogin(true)
         }
     }
+
+    // ---------- Connexion ----------
 
     private fun showLogin(auto: Boolean) {
         onBack = null
@@ -615,6 +916,8 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // ---------- Accueil ----------
+
     private fun showHome() {
         stopPlayback()
         onBack = null
@@ -652,6 +955,8 @@ class MainActivity : AppCompatActivity() {
         setScreen(root)
     }
 
+    // ---------- Section : TV, Films, Séries ----------
+
     private fun showSection(mode: String) {
         val a = api ?: return
         val live = mode == "live"
@@ -672,6 +977,9 @@ class MainActivity : AppCompatActivity() {
         var fullscreen = false
         var openPv: PlayerView? = null
         var sectionBack: () -> Unit = {}
+        var syncJob: Job? = null
+        var hideJob: Job? = null
+        var pillJob: Job? = null
 
         val back = button("←", CARD)
         val titleView = label(title, 18f).apply {
@@ -819,6 +1127,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         fun closePlayer() {
+            syncJob?.cancel()
+            hideJob?.cancel()
+            pillJob?.cancel()
+            player?.setPlaybackSpeed(1f)
+            resetBrightness()
             stopPlayback()
             openPv?.player = null
             openPv = null
@@ -827,7 +1140,7 @@ class MainActivity : AppCompatActivity() {
             refresh()
         }
 
-        // ---------- LECTEUR PLEIN ÉCRAN AUX COULEURS NUVEX ----------
+        // ---------- LECTEUR FILMS / ÉPISODES ----------
         fun openPlayer(url: String, key: String, displayName: String) {
             val pv = PlayerView(this).apply {
                 player = this@MainActivity.player
@@ -837,16 +1150,24 @@ class MainActivity : AppCompatActivity() {
             }
             openPv = pv
 
+            val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val maxVol = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+            var locked = false
+            var visible = false
+            var dragging = false
+            var modeIndex = 0
+            var speedIndex = 2
+            val speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
+            val modes = listOf(
+                AspectRatioFrameLayout.RESIZE_MODE_FIT to "Ajusté",
+                AspectRatioFrameLayout.RESIZE_MODE_FILL to "Étiré",
+                AspectRatioFrameLayout.RESIZE_MODE_ZOOM to "Recadré"
+            )
+            fun speedLabel(v: Float) =
+                if (v == v.toInt().toFloat()) "${v.toInt()}x" else "${v}x"
+
             // --- Barre du haut ---
-            val closeBtn = TextView(this).apply {
-                text = "←"
-                textSize = 22f
-                setTextColor(Color.WHITE)
-                gravity = Gravity.CENTER
-                background = gradientBg(20)
-                setPadding(dp(14), dp(8), dp(14), dp(8))
-                setOnClickListener { closePlayer() }
-            }
+            val backBtn = circleIcon("back", 8)
             val playerTitle = TextView(this).apply {
                 text = displayName
                 textSize = 17f
@@ -855,342 +1176,330 @@ class MainActivity : AppCompatActivity() {
                 ellipsize = TextUtils.TruncateAt.END
                 setShadowLayer(4f, 0f, 2f, Color.BLACK)
             }
-            val lockBtn = TextView(this).apply {
-                text = "🔒"
-                textSize = 20f
-                setTextColor(CYAN)
-                setPadding(dp(10), dp(6), dp(10), dp(6))
-            }
-            val gearBtn = TextView(this).apply {
-                text = "⚙"
-                textSize = 22f
-                setTextColor(Color.WHITE)
-                gravity = Gravity.CENTER
-                background = gradientBg(20)
-                setPadding(dp(10), dp(6), dp(10), dp(6))
-            }
+            val castBtn = icon("cast", 9)
+            val lockBtn = icon("unlock", 9)
+            val gearBtn = circleIcon("gear", 8)
             val topBar = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(12), dp(8), dp(12), dp(8))
-                addView(closeBtn, lp(WRAP, WRAP, 0f, 0))
-                addView(playerTitle, lp(0, WRAP, 1f, 0).apply { leftMargin = dp(12) })
-                addView(lockBtn, lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(8) })
-                addView(gearBtn, lp(WRAP, WRAP, 0f, 0))
+                setPadding(dp(14), dp(10), dp(14), dp(6))
+                addView(backBtn, lp(dp(40), dp(40), 0f, 0))
+                addView(playerTitle, lp(0, WRAP, 1f, 0).apply { leftMargin = dp(14) })
+                addView(castBtn, lp(dp(46), dp(46), 0f, 0))
+                addView(lockBtn, lp(dp(46), dp(46), 0f, 0).apply {
+                    leftMargin = dp(10); rightMargin = dp(10)
+                })
+                addView(gearBtn, lp(dp(40), dp(40), 0f, 0))
             }
 
-            // --- Curseurs luminosité / volume ---
-            fun seekStyle(sb: SeekBar) {
-                sb.progressTintList = ColorStateList.valueOf(CYAN)
-                sb.thumbTintList = ColorStateList.valueOf(ACCENT)
-                sb.progressBackgroundTintList = ColorStateList.valueOf(LINE)
-            }
-            val brightSeek = SeekBar(this).apply {
-                max = 100
-                progress = 50
-                rotation = -90f
-                seekStyle(this)
-            }
-            val brightIcon = TextView(this).apply {
-                text = "☀"
-                textSize = 20f
-                setTextColor(CYAN)
-                gravity = Gravity.CENTER
-            }
+            // --- Luminosité (gauche) et volume (droite) ---
+            val brightSlider = VSlider(this).apply { value = currentBrightness() }
             val brightBox = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
-                addView(brightIcon, lp(WRAP, WRAP, 0f, 0))
-                addView(brightSeek, lp(dp(36), dp(160), 0f, 0))
+                addView(icon("sun"), lp(dp(28), dp(28), 0f, 0))
+                addView(brightSlider, lp(dp(44), dp(120), 0f, 0).apply { topMargin = dp(10) })
             }
-            val volSeek = SeekBar(this).apply {
-                max = 100
-                progress = 50
-                rotation = -90f
-                seekStyle(this)
-            }
-            val volIcon = TextView(this).apply {
-                text = "🔊"
-                textSize = 20f
-                setTextColor(CYAN)
-                gravity = Gravity.CENTER
+            val volSlider = VSlider(this).apply {
+                value = audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVol
             }
             val volBox = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
-                addView(volIcon, lp(WRAP, WRAP, 0f, 0))
-                addView(volSeek, lp(dp(36), dp(160), 0f, 0))
+                addView(icon("speaker"), lp(dp(28), dp(28), 0f, 0))
+                addView(volSlider, lp(dp(44), dp(120), 0f, 0).apply { topMargin = dp(10) })
             }
-
-            val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-            brightSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(sb: SeekBar?, value: Int, fromUser: Boolean) {
-                    if (fromUser) {
-                        val lpW = window.attributes
-                        lpW.screenBrightness = (value / 100f).coerceIn(0.01f, 1f)
-                        window.attributes = lpW
-                    }
-                }
-                override fun onStartTrackingTouch(sb: SeekBar?) {}
-                override fun onStopTrackingTouch(sb: SeekBar?) {}
-            })
-            volSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(sb: SeekBar?, value: Int, fromUser: Boolean) {
-                    if (fromUser) {
-                        val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-                        audio.setStreamVolume(
-                            AudioManager.STREAM_MUSIC,
-                            (value * max / 100),
-                            0
-                        )
-                    }
-                }
-                override fun onStartTrackingTouch(sb: SeekBar?) {}
-                override fun onStopTrackingTouch(sb: SeekBar?) {}
-            })
 
             // --- Contrôles centraux ---
-            val rewindBtn = TextView(this).apply {
-                text = "⏪ -10s"
-                textSize = 15f
-                setTextColor(Color.WHITE)
-                gravity = Gravity.CENTER
-                background = round(Color.parseColor("#CC181C26"), 16)
-                setPadding(dp(12), dp(8), dp(12), dp(8))
-            }
-            val playPauseBtn = TextView(this).apply {
-                text = "⏸"
-                textSize = 32f
-                setTextColor(Color.WHITE)
-                gravity = Gravity.CENTER
-                background = gradientBg(30)
-                setPadding(dp(16), dp(8), dp(16), dp(8))
-            }
-            val forwardBtn = TextView(this).apply {
-                text = "⏩ +10s"
-                textSize = 15f
-                setTextColor(Color.WHITE)
-                gravity = Gravity.CENTER
-                background = round(Color.parseColor("#CC181C26"), 16)
-                setPadding(dp(12), dp(8), dp(12), dp(8))
-            }
+            val rewindBtn = icon("replay10", 2)
+            val playPauseBtn = icon("pause", 8)
+            val forwardBtn = icon("forward10", 2)
             val centerControls = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
-                addView(rewindBtn, lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(24) })
-                addView(playPauseBtn, lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(24) })
-                addView(forwardBtn, lp(WRAP, WRAP, 0f, 0))
+                addView(rewindBtn, lp(dp(54), dp(54), 0f, 0))
+                addView(playPauseBtn, lp(dp(64), dp(64), 0f, 0).apply {
+                    leftMargin = dp(140); rightMargin = dp(140)
+                })
+                addView(forwardBtn, lp(dp(54), dp(54), 0f, 0))
             }
 
             // --- Barre de progression ---
-            val currentTime = TextView(this).apply {
-                text = "00:00"
-                textSize = 13f
-                setTextColor(CYAN)
-            }
-            val totalTime = TextView(this).apply {
-                text = "00:00"
-                textSize = 13f
-                setTextColor(GRAY)
-            }
+            val currentTime = label("00:00", 16f)
+            val totalTime = label("00:00", 16f)
             val progressBar = SeekBar(this).apply {
                 max = 1000
-                seekStyle(this)
+                progressTintList = ColorStateList.valueOf(Color.WHITE)
+                thumbTintList = ColorStateList.valueOf(Color.WHITE)
+                progressBackgroundTintList =
+                    ColorStateList.valueOf(Color.parseColor("#88FFFFFF"))
             }
             val progressRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(12), 0, dp(12), 0)
+                setPadding(dp(14), 0, dp(14), 0)
                 addView(currentTime, lp(WRAP, WRAP, 0f, 0))
-                addView(progressBar, lp(0, WRAP, 1f, 0).apply {
-                    leftMargin = dp(8); rightMargin = dp(8)
-                })
+                addView(progressBar, lp(0, WRAP, 1f, 0))
                 addView(totalTime, lp(WRAP, WRAP, 0f, 0))
             }
 
-            // --- Boutons Aspect Ratio et Vitesse ---
-            val modes = listOf(
-                AspectRatioFrameLayout.RESIZE_MODE_FIT to "⛶ Aspect Ratio",
-                AspectRatioFrameLayout.RESIZE_MODE_FILL to "▣ Aspect Ratio",
-                AspectRatioFrameLayout.RESIZE_MODE_ZOOM to "🔍 Aspect Ratio"
-            )
-            var modeIndex = 0
-            val aspectBtn = TextView(this).apply {
-                text = modes[0].second
-                textSize = 14f
-                setTextColor(CYAN)
-                setPadding(dp(10), dp(8), dp(10), dp(8))
+            // --- Aspect Ratio et vitesse ---
+            val aspectBtn = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                addView(icon("aspect"), lp(dp(26), dp(26), 0f, 0))
+                addView(label("Aspect Ratio", 16f), lp(WRAP, WRAP, 0f, 0).apply {
+                    leftMargin = dp(10)
+                })
             }
-            val speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
-            var speedIndex = 2
-            val speedBtn = TextView(this).apply {
-                text = "⏱ The vitesse (${speeds[speedIndex]}x)"
-                textSize = 14f
-                setTextColor(CYAN)
-                setPadding(dp(10), dp(8), dp(10), dp(8))
+            val speedText = label("The vitesse (${speedLabel(speeds[speedIndex])})", 16f)
+            val speedBtn = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                addView(icon("speed"), lp(dp(26), dp(26), 0f, 0))
+                addView(speedText, lp(WRAP, WRAP, 0f, 0).apply { leftMargin = dp(10) })
             }
             val bottomButtons = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
-                setPadding(dp(12), dp(4), dp(12), dp(12))
-                addView(aspectBtn, lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(24) })
+                setPadding(dp(12), dp(2), dp(12), dp(10))
+                addView(aspectBtn, lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(40) })
                 addView(speedBtn, lp(WRAP, WRAP, 0f, 0))
+            }
+            val bottomArea = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(progressRow, lp(MATCH, WRAP, 0f, 0))
+                addView(bottomButtons, lp(MATCH, WRAP, 0f, 0))
             }
 
             val overlayBg = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 intArrayOf(
-                    Color.parseColor("#CC0B0D12"),
-                    Color.parseColor("#660B0D12"),
-                    Color.parseColor("#CC0B0D12")
+                    Color.parseColor("#B3000000"),
+                    Color.parseColor("#55000000"),
+                    Color.parseColor("#B3000000")
                 )
             )
-
             val overlay = FrameLayout(this).apply {
                 background = overlayBg
                 addView(topBar, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP))
                 addView(
                     brightBox,
-                    FrameLayout.LayoutParams(WRAP, WRAP, Gravity.START or Gravity.CENTER_VERTICAL).apply {
-                        setMargins(dp(8), 0, 0, 0)
-                    }
+                    FrameLayout.LayoutParams(WRAP, WRAP, Gravity.START or Gravity.CENTER_VERTICAL)
+                        .apply { setMargins(dp(20), 0, 0, dp(10)) }
                 )
                 addView(
                     volBox,
-                    FrameLayout.LayoutParams(WRAP, WRAP, Gravity.END or Gravity.CENTER_VERTICAL).apply {
-                        setMargins(0, 0, dp(8), 0)
-                    }
+                    FrameLayout.LayoutParams(WRAP, WRAP, Gravity.END or Gravity.CENTER_VERTICAL)
+                        .apply { setMargins(0, 0, dp(20), dp(10)) }
                 )
-                addView(
-                    centerControls,
-                    FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER)
-                )
-                val bottomArea = LinearLayout(this@MainActivity).apply {
-                    orientation = LinearLayout.VERTICAL
-                    addView(progressRow, lp(MATCH, WRAP, 0f, 0))
-                    addView(bottomButtons, lp(MATCH, WRAP, 0f, 0))
-                }
+                addView(centerControls, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
                 addView(bottomArea, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
+            }
+
+            // Cadenas qui apparaît quand l'écran est verrouillé
+            val unlockPill = icon("lock", 11).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.parseColor("#B3000000"))
+                }
+                visibility = View.GONE
             }
 
             val box = FrameLayout(this).apply {
                 addView(pv, FrameLayout.LayoutParams(MATCH, MATCH))
                 addView(overlay, FrameLayout.LayoutParams(MATCH, MATCH))
+                addView(
+                    unlockPill,
+                    FrameLayout.LayoutParams(dp(48), dp(48), Gravity.START or Gravity.CENTER_VERTICAL)
+                        .apply { setMargins(dp(24), 0, 0, 0) }
+                )
             }
-
-            val trackBtn = TrackPicker.attach(this, player, box, pv, 8) { true }
             setScreen(box, Color.BLACK)
-            onBack = { closePlayer() }
+            overlay.visibility = View.GONE
+            overlay.alpha = 0f
 
-            // --- Sync progression ---
-            scope.launch {
-                while (true) {
-                    delay(500)
-                    val p = this@MainActivity.player ?: break
-                    val dur = p.duration
-                    val pos = p.currentPosition
-                    currentTime.text = fmt(pos)
-                    totalTime.text = if (dur > 0) fmt(dur) else "00:00"
-                    if (dur > 0) {
-                        progressBar.progress = ((pos * 1000) / dur).toInt().coerceIn(0, 1000)
-                    }
-                    playPauseBtn.text = if (p.isPlaying) "⏸" else "▶"
-                }
-            }
-            progressBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(sb: SeekBar?, value: Int, fromUser: Boolean) {
-                    if (fromUser) {
-                        val p = this@MainActivity.player ?: return
-                        val dur = p.duration
-                        if (dur > 0) p.seekTo((dur * value / 1000).toLong())
-                    }
-                }
-                override fun onStartTrackingTouch(sb: SeekBar?) {}
-                override fun onStopTrackingTouch(sb: SeekBar?) {}
-            })
-
-            // --- Masquage / affichage synchronisé ---
-            var hideJob: Job? = null
-            var locked = false
-            var visible = false
-            fun hideControls() {
-                if (locked) return
-                visible = false
-                overlay.animate().alpha(0f).setDuration(300)
-                    .withEndAction { overlay.visibility = View.GONE }.start()
-                trackBtn?.visibility = View.GONE
-            }
-            fun showControls() {
-                if (locked) return
-                visible = true
-                overlay.visibility = View.VISIBLE
-                overlay.animate().alpha(1f).setDuration(200).start()
-                trackBtn?.visibility = View.VISIBLE
+            // ----- Fonctions internes -----
+            fun poke() {
                 hideJob?.cancel()
                 hideJob = scope.launch {
                     delay(4000)
-                    hideControls()
+                    visible = false
+                    overlay.animate().cancel()
+                    overlay.animate().alpha(0f).setDuration(250)
+                        .withEndAction { if (!visible) overlay.visibility = View.GONE }
+                        .start()
                 }
+            }
+
+            fun hideControls() {
+                hideJob?.cancel()
+                visible = false
+                overlay.animate().cancel()
+                overlay.animate().alpha(0f).setDuration(250)
+                    .withEndAction { if (!visible) overlay.visibility = View.GONE }
+                    .start()
+            }
+
+            fun refreshState() {
+                val p = this@MainActivity.player ?: return
+                val dur = p.duration
+                val pos = p.currentPosition
+                if (!dragging) {
+                    currentTime.text = fmt(pos)
+                    if (dur > 0) {
+                        progressBar.progress = ((pos * 1000) / dur).toInt().coerceIn(0, 1000)
+                    }
+                }
+                totalTime.text = if (dur > 0) fmt(dur) else "00:00"
+                playPauseBtn.kind = if (p.playWhenReady) "pause" else "play"
+            }
+
+            fun showControls() {
+                visible = true
+                overlay.animate().cancel()
+                overlay.visibility = View.VISIBLE
+                overlay.animate().alpha(1f).setDuration(180).start()
+                volSlider.value =
+                    audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVol
+                refreshState()
+                poke()
+            }
+
+            fun showPill() {
+                unlockPill.visibility = View.VISIBLE
+                pillJob?.cancel()
+                pillJob = scope.launch {
+                    delay(3000)
+                    unlockPill.visibility = View.GONE
+                }
+            }
+
+            fun setLocked(on: Boolean) {
+                locked = on
+                if (on) {
+                    hideControls()
+                    showPill()
+                } else {
+                    unlockPill.visibility = View.GONE
+                    showControls()
+                }
+            }
+
+            // ----- Actions -----
+            brightSlider.onChange = { v ->
+                val w = window.attributes
+                w.screenBrightness = v.coerceIn(0.02f, 1f)
+                window.attributes = w
+                poke()
+            }
+            volSlider.onChange = { v ->
+                audio.setStreamVolume(
+                    AudioManager.STREAM_MUSIC,
+                    (v * maxVol + 0.5f).toInt().coerceIn(0, maxVol),
+                    0
+                )
+                poke()
+            }
+
+            backBtn.setOnClickListener { closePlayer() }
+            castBtn.setOnClickListener { openCast() }
+            lockBtn.setOnClickListener { setLocked(true) }
+            unlockPill.setOnClickListener { setLocked(false) }
+            gearBtn.setOnClickListener {
+                poke()
+                TrackPicker.show(this, this@MainActivity.player)
             }
 
             rewindBtn.setOnClickListener {
                 val p = this@MainActivity.player ?: return@setOnClickListener
                 p.seekTo((p.currentPosition - 10000).coerceAtLeast(0))
-                showControls()
-            }
-            playPauseBtn.setOnClickListener {
-                val p = this@MainActivity.player ?: return@setOnClickListener
-                if (p.isPlaying) { p.pause(); playPauseBtn.text = "▶" }
-                else { p.play(); playPauseBtn.text = "⏸" }
-                showControls()
+                poke()
             }
             forwardBtn.setOnClickListener {
                 val p = this@MainActivity.player ?: return@setOnClickListener
                 val dur = p.duration
                 val target = p.currentPosition + 10000
                 p.seekTo(if (dur > 0 && target > dur) dur else target)
-                showControls()
+                poke()
+            }
+            playPauseBtn.setOnClickListener {
+                val p = this@MainActivity.player ?: return@setOnClickListener
+                if (p.playWhenReady) p.pause() else p.play()
+                refreshState()
+                poke()
             }
             aspectBtn.setOnClickListener {
                 modeIndex = (modeIndex + 1) % modes.size
                 pv.resizeMode = modes[modeIndex].first
-                aspectBtn.text = modes[modeIndex].second
-                showControls()
+                toast(modes[modeIndex].second)
+                poke()
             }
             speedBtn.setOnClickListener {
                 speedIndex = (speedIndex + 1) % speeds.size
                 this@MainActivity.player?.setPlaybackSpeed(speeds[speedIndex])
-                speedBtn.text = "⏱ The vitesse (${speeds[speedIndex]}x)"
-                showControls()
-            }
-            lockBtn.setOnClickListener {
-                locked = !locked
-                lockBtn.text = if (locked) "🔓" else "🔒"
-                if (locked) hideControls() else showControls()
-            }
-            gearBtn.setOnClickListener {
-                toast("Réglages (bientôt disponible)")
+                speedText.text = "The vitesse (${speedLabel(speeds[speedIndex])})"
+                poke()
             }
 
-            // Toucher : bascule visible / caché en un seul geste
+            progressBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, value: Int, fromUser: Boolean) {
+                    if (fromUser) {
+                        val dur = this@MainActivity.player?.duration ?: 0L
+                        if (dur > 0) currentTime.text = fmt(dur * value / 1000)
+                    }
+                }
+
+                override fun onStartTrackingTouch(sb: SeekBar?) {
+                    dragging = true
+                    hideJob?.cancel()
+                }
+
+                override fun onStopTrackingTouch(sb: SeekBar?) {
+                    val p = this@MainActivity.player
+                    val dur = p?.duration ?: 0L
+                    if (p != null && dur > 0 && sb != null) {
+                        p.seekTo(dur * sb.progress / 1000)
+                    }
+                    dragging = false
+                    poke()
+                }
+            })
+
+            // Toucher l'écran : affiche ou cache les commandes
             box.setOnTouchListener { _, event ->
                 if (event.action == MotionEvent.ACTION_UP) {
-                    if (visible) hideControls() else showControls()
+                    when {
+                        locked -> showPill()
+                        visible -> hideControls()
+                        else -> showControls()
+                    }
                 }
                 true
             }
-            pv.setOnTouchListener { _, event ->
-                if (event.action == MotionEvent.ACTION_UP) {
-                    if (visible) hideControls() else showControls()
+
+            onBack = {
+                if (locked) {
+                    showPill()
+                    toast("Écran verrouillé")
+                } else {
+                    closePlayer()
                 }
-                false
             }
 
-            overlay.visibility = View.GONE
-            overlay.alpha = 0f
-            trackBtn?.visibility = View.GONE
-
             play(url, key)
+
+            syncJob?.cancel()
+            syncJob = scope.launch {
+                while (true) {
+                    delay(500)
+                    if (this@MainActivity.player == null) break
+                    if (visible) refreshState()
+                }
+            }
+            showControls()
         }
 
         sectionBack = { goBack() }
@@ -1276,8 +1585,10 @@ class MainActivity : AppCompatActivity() {
             else -> cacheSeries
         }
         if (cachedCats != null && cachedItems != null) {
-            entries = listOf(CAT_FAV to "⭐ Favoris", CAT_RECENT to "🕒 Récents",
-                CAT_ALL to "Tout") + cachedCats.map { it.id to it.name }
+            entries = listOf(
+                CAT_FAV to "⭐ Favoris", CAT_RECENT to "🕒 Récents",
+                CAT_ALL to "Tout"
+            ) + cachedCats.map { it.id to it.name }
             selected = 2
             all = cachedItems
             catList.adapter = catAdapter(entries.map { it.second }) { selected }
@@ -1295,8 +1606,10 @@ class MainActivity : AppCompatActivity() {
                         else -> a.seriesCategories().also { cacheSeriesCats = it }
                     }
                 }
-                entries = listOf(CAT_FAV to "⭐ Favoris", CAT_RECENT to "🕒 Récents",
-                    CAT_ALL to "Tout") + categories.map { it.id to it.name }
+                entries = listOf(
+                    CAT_FAV to "⭐ Favoris", CAT_RECENT to "🕒 Récents",
+                    CAT_ALL to "Tout"
+                ) + categories.map { it.id to it.name }
                 selected = 2
                 catList.adapter = catAdapter(entries.map { it.second }) { selected }
 
@@ -1328,6 +1641,7 @@ class MainActivity : AppCompatActivity() {
         p.play()
     }
 
+    // Messages : courts pour l'information, longs pour les erreurs
     private fun toast(msg: String) {
         currentToast?.cancel()
         val important = msg.startsWith("Erreur") || msg.startsWith("Lecture") ||
