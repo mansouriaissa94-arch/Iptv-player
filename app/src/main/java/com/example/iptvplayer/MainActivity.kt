@@ -3,6 +3,7 @@ package com.example.iptvplayer
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Shader
@@ -878,11 +879,11 @@ class MainActivity : AppCompatActivity() {
                 addView(gearBtn, lp(WRAP, WRAP, 0f, 0))
             }
 
-            // --- Curseurs luminosité (gauche) et volume (droite) ---
+            // --- Curseurs luminosité / volume ---
             fun seekStyle(sb: SeekBar) {
-                sb.progressTintList = android.content.res.ColorStateList.valueOf(CYAN)
-                sb.thumbTintList = android.content.res.ColorStateList.valueOf(ACCENT)
-                sb.progressBackgroundTintList = android.content.res.ColorStateList.valueOf(LINE)
+                sb.progressTintList = ColorStateList.valueOf(CYAN)
+                sb.thumbTintList = ColorStateList.valueOf(ACCENT)
+                sb.progressBackgroundTintList = ColorStateList.valueOf(LINE)
             }
             val brightSeek = SeekBar(this).apply {
                 max = 100
@@ -956,11 +957,6 @@ class MainActivity : AppCompatActivity() {
                 gravity = Gravity.CENTER
                 background = round(Color.parseColor("#CC181C26"), 16)
                 setPadding(dp(12), dp(8), dp(12), dp(8))
-                setOnClickListener {
-                    val p = this@MainActivity.player ?: return@setOnClickListener
-                    p.seekTo((p.currentPosition - 10000).coerceAtLeast(0))
-                    showControls()
-                }
             }
             val playPauseBtn = TextView(this).apply {
                 text = "⏸"
@@ -969,11 +965,6 @@ class MainActivity : AppCompatActivity() {
                 gravity = Gravity.CENTER
                 background = gradientBg(30)
                 setPadding(dp(16), dp(8), dp(16), dp(8))
-                setOnClickListener {
-                    val p = this@MainActivity.player ?: return@setOnClickListener
-                    if (p.isPlaying) { p.pause(); text = "▶" } else { p.play(); text = "⏸" }
-                    showControls()
-                }
             }
             val forwardBtn = TextView(this).apply {
                 text = "⏩ +10s"
@@ -982,13 +973,6 @@ class MainActivity : AppCompatActivity() {
                 gravity = Gravity.CENTER
                 background = round(Color.parseColor("#CC181C26"), 16)
                 setPadding(dp(12), dp(8), dp(12), dp(8))
-                setOnClickListener {
-                    val p = this@MainActivity.player ?: return@onClick@setOnClickListener
-                    val dur = p.duration
-                    val target = p.currentPosition + 10000
-                    p.seekTo(if (dur > 0 && target > dur) dur else target)
-                    showControls()
-                }
             }
             val centerControls = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -1036,12 +1020,6 @@ class MainActivity : AppCompatActivity() {
                 textSize = 14f
                 setTextColor(CYAN)
                 setPadding(dp(10), dp(8), dp(10), dp(8))
-                setOnClickListener {
-                    modeIndex = (modeIndex + 1) % modes.size
-                    pv.resizeMode = modes[modeIndex].first
-                    text = modes[modeIndex].second
-                    showControls()
-                }
             }
             val speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
             var speedIndex = 2
@@ -1050,12 +1028,6 @@ class MainActivity : AppCompatActivity() {
                 textSize = 14f
                 setTextColor(CYAN)
                 setPadding(dp(10), dp(8), dp(10), dp(8))
-                setOnClickListener {
-                    speedIndex = (speedIndex + 1) % speeds.size
-                    this@MainActivity.player?.setPlaybackSpeed(speeds[speedIndex])
-                    text = "⏱ The vitesse (${speeds[speedIndex]}x)"
-                    showControls()
-                }
             }
             val bottomButtons = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -1065,7 +1037,6 @@ class MainActivity : AppCompatActivity() {
                 addView(speedBtn, lp(WRAP, WRAP, 0f, 0))
             }
 
-            // --- Fond dégradé sombre pour l'overlay ---
             val overlayBg = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 intArrayOf(
@@ -1075,7 +1046,6 @@ class MainActivity : AppCompatActivity() {
                 )
             )
 
-            // --- Overlay regroupant TOUS les contrôles ---
             val overlay = FrameLayout(this).apply {
                 background = overlayBg
                 addView(topBar, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP))
@@ -1139,10 +1109,10 @@ class MainActivity : AppCompatActivity() {
                 override fun onStopTrackingTouch(sb: SeekBar?) {}
             })
 
-            // --- Masquage / affichage synchronisé de TOUS les contrôles ---
+            // --- Masquage / affichage synchronisé ---
             var hideJob: Job? = null
             var locked = false
-            var visible = true
+            var visible = false
             fun hideControls() {
                 if (locked) return
                 visible = false
@@ -1162,39 +1132,63 @@ class MainActivity : AppCompatActivity() {
                     hideControls()
                 }
             }
-            // Démarre caché, comme demandé
-            overlay.visibility = View.GONE
-            overlay.alpha = 0f
-            trackBtn?.visibility = View.GONE
-            visible = false
 
+            rewindBtn.setOnClickListener {
+                val p = this@MainActivity.player ?: return@setOnClickListener
+                p.seekTo((p.currentPosition - 10000).coerceAtLeast(0))
+                showControls()
+            }
+            playPauseBtn.setOnClickListener {
+                val p = this@MainActivity.player ?: return@setOnClickListener
+                if (p.isPlaying) { p.pause(); playPauseBtn.text = "▶" }
+                else { p.play(); playPauseBtn.text = "⏸" }
+                showControls()
+            }
+            forwardBtn.setOnClickListener {
+                val p = this@MainActivity.player ?: return@setOnClickListener
+                val dur = p.duration
+                val target = p.currentPosition + 10000
+                p.seekTo(if (dur > 0 && target > dur) dur else target)
+                showControls()
+            }
+            aspectBtn.setOnClickListener {
+                modeIndex = (modeIndex + 1) % modes.size
+                pv.resizeMode = modes[modeIndex].first
+                aspectBtn.text = modes[modeIndex].second
+                showControls()
+            }
+            speedBtn.setOnClickListener {
+                speedIndex = (speedIndex + 1) % speeds.size
+                this@MainActivity.player?.setPlaybackSpeed(speeds[speedIndex])
+                speedBtn.text = "⏱ The vitesse (${speeds[speedIndex]}x)"
+                showControls()
+            }
             lockBtn.setOnClickListener {
                 locked = !locked
                 lockBtn.text = if (locked) "🔓" else "🔒"
-                if (locked) {
-                    hideControls()
-                } else {
-                    showControls()
-                }
+                if (locked) hideControls() else showControls()
             }
             gearBtn.setOnClickListener {
                 toast("Réglages (bientôt disponible)")
             }
 
-            // Un seul point d'entrée pour le toucher
+            // Toucher : bascule visible / caché en un seul geste
             box.setOnTouchListener { _, event ->
                 if (event.action == MotionEvent.ACTION_UP) {
                     if (visible) hideControls() else showControls()
                 }
                 true
             }
-            // On laisse le PlayerView recevoir le toucher aussi
             pv.setOnTouchListener { _, event ->
                 if (event.action == MotionEvent.ACTION_UP) {
                     if (visible) hideControls() else showControls()
                 }
                 false
             }
+
+            overlay.visibility = View.GONE
+            overlay.alpha = 0f
+            trackBtn?.visibility = View.GONE
 
             play(url, key)
         }
