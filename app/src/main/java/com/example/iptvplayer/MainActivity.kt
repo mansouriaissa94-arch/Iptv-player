@@ -43,6 +43,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import coil.load
 import kotlinx.coroutines.CoroutineScope
@@ -710,6 +711,7 @@ class MainActivity : AppCompatActivity() {
         val livePv: PlayerView? = if (live) PlayerView(this).apply {
             player = this@MainActivity.player
             setBackgroundColor(Color.BLACK)
+            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
         } else null
         val playerBox: FrameLayout? = if (livePv != null) {
             FrameLayout(this).apply {
@@ -829,11 +831,12 @@ class MainActivity : AppCompatActivity() {
             refresh()
         }
 
-        // Plein écran avec flèche + titre + bouton 🌐 cachés, réapparaissant au toucher
+        // Plein écran : flèche + titre + bouton 🌐 + bouton taille (bas) + vitesse
         fun openPlayer(url: String, key: String, displayName: String) {
             val pv = PlayerView(this).apply {
                 player = this@MainActivity.player
                 setBackgroundColor(Color.BLACK)
+                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
             }
             openPv = pv
             val closeBtn = TextView(this).apply {
@@ -859,6 +862,40 @@ class MainActivity : AppCompatActivity() {
                 addView(closeBtn, lp(WRAP, WRAP, 0f, 0))
                 addView(playerTitle, lp(0, WRAP, 1f, 0).apply { leftMargin = dp(8) })
             }
+
+            // Bouton taille d'écran : cycle FIT → FILL → ZOOM → FIT
+            val modes = listOf(
+                AspectRatioFrameLayout.RESIZE_MODE_FIT to "⛶ FIT",
+                AspectRatioFrameLayout.RESIZE_MODE_FILL to "▣ FILL",
+                AspectRatioFrameLayout.RESIZE_MODE_ZOOM to "🔍 ZOOM"
+            )
+            var modeIndex = 0
+            val sizeBtn = TextView(this).apply {
+                text = modes[0].second
+                textSize = 14f
+                setTextColor(Color.WHITE)
+                background = round(Color.parseColor("#99000000"), 8)
+                setPadding(dp(12), dp(6), dp(12), dp(6))
+                setOnClickListener {
+                    modeIndex = (modeIndex + 1) % modes.size
+                    pv.resizeMode = modes[modeIndex].first
+                    text = modes[modeIndex].second
+                }
+            }
+            val speedBtn = TextView(this).apply {
+                text = "1.0x"
+                textSize = 14f
+                setTextColor(Color.WHITE)
+                background = round(Color.parseColor("#99000000"), 8)
+                setPadding(dp(12), dp(6), dp(12), dp(6))
+            }
+            val bottomBar = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                addView(sizeBtn, lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(8) })
+                addView(speedBtn, lp(WRAP, WRAP, 0f, 0))
+            }
+
             val box = FrameLayout(this).apply {
                 addView(pv, FrameLayout.LayoutParams(MATCH, MATCH))
                 addView(
@@ -867,25 +904,36 @@ class MainActivity : AppCompatActivity() {
                         setMargins(dp(8), dp(8), dp(8), dp(8))
                     }
                 )
+                addView(
+                    bottomBar,
+                    FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+                        setMargins(dp(8), dp(8), dp(8), dp(24))
+                    }
+                )
             }
             val trackBtn = TrackPicker.attach(this, player, box, pv, 8) { true }
             setScreen(box, Color.BLACK)
             onBack = { closePlayer() }
 
             topBar.visibility = View.GONE
+            bottomBar.visibility = View.GONE
             trackBtn?.visibility = View.GONE
 
             var hideJob: Job? = null
             fun showControls() {
                 topBar.visibility = View.VISIBLE
+                bottomBar.visibility = View.VISIBLE
                 trackBtn?.visibility = View.VISIBLE
                 topBar.animate().alpha(1f).setDuration(200).start()
+                bottomBar.animate().alpha(1f).setDuration(200).start()
                 trackBtn?.animate()?.alpha(1f)?.setDuration(200)?.start()
                 hideJob?.cancel()
                 hideJob = scope.launch {
                     delay(3000)
                     topBar.animate().alpha(0f).setDuration(300)
                         .withEndAction { topBar.visibility = View.GONE }.start()
+                    bottomBar.animate().alpha(0f).setDuration(300)
+                        .withEndAction { bottomBar.visibility = View.GONE }.start()
                     trackBtn?.animate()?.alpha(0f)?.setDuration(300)
                         ?.withEndAction { trackBtn.visibility = View.GONE }?.start()
                 }
