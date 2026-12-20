@@ -12,7 +12,6 @@ import android.graphics.drawable.GradientDrawable
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
 import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
@@ -57,7 +56,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
@@ -828,7 +826,7 @@ class MainActivity : AppCompatActivity() {
             refresh()
         }
 
-        // ---------- LECTEUR PLEIN ÉCRAN COMPLET ----------
+        // ---------- LECTEUR PLEIN ÉCRAN AUX COULEURS NUVEX ----------
         fun openPlayer(url: String, key: String, displayName: String) {
             val pv = PlayerView(this).apply {
                 player = this@MainActivity.player
@@ -844,7 +842,7 @@ class MainActivity : AppCompatActivity() {
                 textSize = 22f
                 setTextColor(Color.WHITE)
                 gravity = Gravity.CENTER
-                background = round(Color.parseColor("#AA7C4DFF"), 20)
+                background = gradientBg(20)
                 setPadding(dp(14), dp(8), dp(14), dp(8))
                 setOnClickListener { closePlayer() }
             }
@@ -854,11 +852,12 @@ class MainActivity : AppCompatActivity() {
                 setTextColor(Color.WHITE)
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
+                setShadowLayer(4f, 0f, 2f, Color.BLACK)
             }
             val lockBtn = TextView(this).apply {
                 text = "🔒"
                 textSize = 20f
-                setTextColor(Color.WHITE)
+                setTextColor(CYAN)
                 setPadding(dp(10), dp(6), dp(10), dp(6))
             }
             val gearBtn = TextView(this).apply {
@@ -866,7 +865,7 @@ class MainActivity : AppCompatActivity() {
                 textSize = 22f
                 setTextColor(Color.WHITE)
                 gravity = Gravity.CENTER
-                background = round(Color.parseColor("#AA7C4DFF"), 20)
+                background = gradientBg(20)
                 setPadding(dp(10), dp(6), dp(10), dp(6))
             }
             val topBar = LinearLayout(this).apply {
@@ -880,15 +879,21 @@ class MainActivity : AppCompatActivity() {
             }
 
             // --- Curseurs luminosité (gauche) et volume (droite) ---
+            fun seekStyle(sb: SeekBar) {
+                sb.progressTintList = android.content.res.ColorStateList.valueOf(CYAN)
+                sb.thumbTintList = android.content.res.ColorStateList.valueOf(ACCENT)
+                sb.progressBackgroundTintList = android.content.res.ColorStateList.valueOf(LINE)
+            }
             val brightSeek = SeekBar(this).apply {
                 max = 100
                 progress = 50
                 rotation = -90f
+                seekStyle(this)
             }
             val brightIcon = TextView(this).apply {
                 text = "☀"
                 textSize = 20f
-                setTextColor(Color.WHITE)
+                setTextColor(CYAN)
                 gravity = Gravity.CENTER
             }
             val brightBox = LinearLayout(this).apply {
@@ -901,11 +906,12 @@ class MainActivity : AppCompatActivity() {
                 max = 100
                 progress = 50
                 rotation = -90f
+                seekStyle(this)
             }
             val volIcon = TextView(this).apply {
                 text = "🔊"
                 textSize = 20f
-                setTextColor(Color.WHITE)
+                setTextColor(CYAN)
                 gravity = Gravity.CENTER
             }
             val volBox = LinearLayout(this).apply {
@@ -915,7 +921,6 @@ class MainActivity : AppCompatActivity() {
                 addView(volSeek, lp(dp(36), dp(160), 0f, 0))
             }
 
-            // Applique la luminosité / volume
             val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
             brightSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, value: Int, fromUser: Boolean) {
@@ -943,13 +948,14 @@ class MainActivity : AppCompatActivity() {
                 override fun onStopTrackingTouch(sb: SeekBar?) {}
             })
 
-            // --- Contrôles centraux : -10s / pause / +10s ---
+            // --- Contrôles centraux ---
             val rewindBtn = TextView(this).apply {
                 text = "⏪ -10s"
                 textSize = 15f
                 setTextColor(Color.WHITE)
                 gravity = Gravity.CENTER
-                setPadding(dp(10), dp(8), dp(10), dp(8))
+                background = round(Color.parseColor("#CC181C26"), 16)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
                 setOnClickListener {
                     val p = this@MainActivity.player ?: return@setOnClickListener
                     p.seekTo((p.currentPosition - 10000).coerceAtLeast(0))
@@ -961,6 +967,7 @@ class MainActivity : AppCompatActivity() {
                 textSize = 32f
                 setTextColor(Color.WHITE)
                 gravity = Gravity.CENTER
+                background = gradientBg(30)
                 setPadding(dp(16), dp(8), dp(16), dp(8))
                 setOnClickListener {
                     val p = this@MainActivity.player ?: return@setOnClickListener
@@ -973,9 +980,10 @@ class MainActivity : AppCompatActivity() {
                 textSize = 15f
                 setTextColor(Color.WHITE)
                 gravity = Gravity.CENTER
-                setPadding(dp(10), dp(8), dp(10), dp(8))
+                background = round(Color.parseColor("#CC181C26"), 16)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
                 setOnClickListener {
-                    val p = this@MainActivity.player ?: return@setOnClickListener
+                    val p = this@MainActivity.player ?: return@onClick@setOnClickListener
                     val dur = p.duration
                     val target = p.currentPosition + 10000
                     p.seekTo(if (dur > 0 && target > dur) dur else target)
@@ -990,18 +998,21 @@ class MainActivity : AppCompatActivity() {
                 addView(forwardBtn, lp(WRAP, WRAP, 0f, 0))
             }
 
-            // --- Barre de progression en bas ---
+            // --- Barre de progression ---
             val currentTime = TextView(this).apply {
                 text = "00:00"
                 textSize = 13f
-                setTextColor(Color.WHITE)
+                setTextColor(CYAN)
             }
             val totalTime = TextView(this).apply {
                 text = "00:00"
                 textSize = 13f
-                setTextColor(Color.WHITE)
+                setTextColor(GRAY)
             }
-            val progressBar = SeekBar(this).apply { max = 1000 }
+            val progressBar = SeekBar(this).apply {
+                max = 1000
+                seekStyle(this)
+            }
             val progressRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -1023,7 +1034,7 @@ class MainActivity : AppCompatActivity() {
             val aspectBtn = TextView(this).apply {
                 text = modes[0].second
                 textSize = 14f
-                setTextColor(Color.WHITE)
+                setTextColor(CYAN)
                 setPadding(dp(10), dp(8), dp(10), dp(8))
                 setOnClickListener {
                     modeIndex = (modeIndex + 1) % modes.size
@@ -1037,7 +1048,7 @@ class MainActivity : AppCompatActivity() {
             val speedBtn = TextView(this).apply {
                 text = "⏱ The vitesse (${speeds[speedIndex]}x)"
                 textSize = 14f
-                setTextColor(Color.WHITE)
+                setTextColor(CYAN)
                 setPadding(dp(10), dp(8), dp(10), dp(8))
                 setOnClickListener {
                     speedIndex = (speedIndex + 1) % speeds.size
@@ -1054,9 +1065,19 @@ class MainActivity : AppCompatActivity() {
                 addView(speedBtn, lp(WRAP, WRAP, 0f, 0))
             }
 
-            // --- Overlay regroupant tous les contrôles ---
+            // --- Fond dégradé sombre pour l'overlay ---
+            val overlayBg = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(
+                    Color.parseColor("#CC0B0D12"),
+                    Color.parseColor("#660B0D12"),
+                    Color.parseColor("#CC0B0D12")
+                )
+            )
+
+            // --- Overlay regroupant TOUS les contrôles ---
             val overlay = FrameLayout(this).apply {
-                setBackgroundColor(Color.parseColor("#66000000"))
+                background = overlayBg
                 addView(topBar, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP))
                 addView(
                     brightBox,
@@ -1091,8 +1112,8 @@ class MainActivity : AppCompatActivity() {
             setScreen(box, Color.BLACK)
             onBack = { closePlayer() }
 
-            // --- Synchronisation temps / progression ---
-            val syncJob = scope.launch {
+            // --- Sync progression ---
+            scope.launch {
                 while (true) {
                     delay(500)
                     val p = this@MainActivity.player ?: break
@@ -1118,26 +1139,40 @@ class MainActivity : AppCompatActivity() {
                 override fun onStopTrackingTouch(sb: SeekBar?) {}
             })
 
-            // --- Masquage automatique des contrôles ---
+            // --- Masquage / affichage synchronisé de TOUS les contrôles ---
             var hideJob: Job? = null
             var locked = false
+            var visible = true
+            fun hideControls() {
+                if (locked) return
+                visible = false
+                overlay.animate().alpha(0f).setDuration(300)
+                    .withEndAction { overlay.visibility = View.GONE }.start()
+                trackBtn?.visibility = View.GONE
+            }
             fun showControls() {
                 if (locked) return
+                visible = true
                 overlay.visibility = View.VISIBLE
                 overlay.animate().alpha(1f).setDuration(200).start()
+                trackBtn?.visibility = View.VISIBLE
                 hideJob?.cancel()
                 hideJob = scope.launch {
                     delay(4000)
-                    overlay.animate().alpha(0f).setDuration(300)
-                        .withEndAction { overlay.visibility = View.GONE }.start()
+                    hideControls()
                 }
             }
+            // Démarre caché, comme demandé
+            overlay.visibility = View.GONE
+            overlay.alpha = 0f
+            trackBtn?.visibility = View.GONE
+            visible = false
+
             lockBtn.setOnClickListener {
                 locked = !locked
                 lockBtn.text = if (locked) "🔓" else "🔒"
                 if (locked) {
-                    overlay.animate().alpha(0f).setDuration(300)
-                        .withEndAction { overlay.visibility = View.GONE }.start()
+                    hideControls()
                 } else {
                     showControls()
                 }
@@ -1146,24 +1181,19 @@ class MainActivity : AppCompatActivity() {
                 toast("Réglages (bientôt disponible)")
             }
 
+            // Un seul point d'entrée pour le toucher
+            box.setOnTouchListener { _, event ->
+                if (event.action == MotionEvent.ACTION_UP) {
+                    if (visible) hideControls() else showControls()
+                }
+                true
+            }
+            // On laisse le PlayerView recevoir le toucher aussi
             pv.setOnTouchListener { _, event ->
                 if (event.action == MotionEvent.ACTION_UP) {
-                    if (overlay.visibility != View.VISIBLE) {
-                        showControls()
-                    } else if (!locked) {
-                        // cache si déjà visible
-                        hideJob?.cancel()
-                        overlay.animate().alpha(0f).setDuration(200)
-                            .withEndAction { overlay.visibility = View.GONE }.start()
-                    }
+                    if (visible) hideControls() else showControls()
                 }
                 false
-            }
-            overlay.setOnClickListener { showControls() }
-
-            // Nettoyage à la fermeture du lecteur
-            openPv?.let {
-                // Rien de plus, le scope est annulé à onDestroy
             }
 
             play(url, key)
