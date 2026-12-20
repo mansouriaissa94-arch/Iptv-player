@@ -70,7 +70,7 @@ class MainActivity : AppCompatActivity() {
     private var splashJob: Job? = null
     private var currentToast: Toast? = null
 
-    // Cache en mémoire : évite de retélécharger à chaque ouverture
+    // Cache en mémoire
     private var cacheLiveCats: List<XCategory>? = null
     private var cacheVodCats: List<XCategory>? = null
     private var cacheSeriesCats: List<XCategory>? = null
@@ -92,6 +92,8 @@ class MainActivity : AppCompatActivity() {
     private val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
     private val CAT_ALL = "__all__"
     private val CAT_FAV = "__fav__"
+    private val CAT_RECENT = "__recent__"
+    private val RECENT_MAX = 40
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -200,6 +202,8 @@ class MainActivity : AppCompatActivity() {
         ViewCompat.requestApplyInsets(frame)
     }
 
+    // ---------- Favoris, reprise et récents ----------
+
     private fun isFavorite(key: String): Boolean =
         getSharedPreferences("fav", Context.MODE_PRIVATE)
             .getStringSet("set", null)?.contains(key) == true
@@ -209,6 +213,23 @@ class MainActivity : AppCompatActivity() {
         val s = prefs.getStringSet("set", null)?.toMutableSet() ?: mutableSetOf()
         if (!s.remove(key)) s.add(key)
         prefs.edit().putStringSet("set", s).apply()
+    }
+
+    // Récents : liste ordonnée du plus récent au plus ancien, séparée par "\n"
+    private fun recentKeys(): List<String> {
+        val raw = getSharedPreferences("recent", Context.MODE_PRIVATE)
+            .getString("list", "") ?: ""
+        if (raw.isEmpty()) return emptyList()
+        return raw.split("\n").filter { it.isNotEmpty() }
+    }
+
+    private fun addRecent(key: String) {
+        val list = recentKeys().toMutableList()
+        list.remove(key)
+        list.add(0, key)
+        while (list.size > RECENT_MAX) list.removeAt(list.size - 1)
+        getSharedPreferences("recent", Context.MODE_PRIVATE).edit()
+            .putString("list", list.joinToString("\n")).apply()
     }
 
     private fun resumeText(key: String): String {
@@ -238,6 +259,8 @@ class MainActivity : AppCompatActivity() {
         currentKey = null
         player?.stop()
     }
+
+    // ---------- Adaptateurs ----------
 
     private fun catAdapter(data: List<String>, sel: () -> Int) =
         object : ArrayAdapter<String>(this@MainActivity, android.R.layout.simple_list_item_1, data) {
@@ -371,6 +394,8 @@ class MainActivity : AppCompatActivity() {
             return view
         }
     }
+
+    // ---------- Cycle de vie ----------
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -572,7 +597,6 @@ class MainActivity : AppCompatActivity() {
                         .putString("pass", pass.trim())
                         .apply()
                     api = a
-                    // On vide le cache en cas de reconnexion
                     cacheLiveCats = null
                     cacheVodCats = null
                     cacheSeriesCats = null
@@ -589,6 +613,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
     }
+
+    // ---------- Accueil ----------
 
     private fun showHome() {
         stopPlayback()
@@ -627,6 +653,8 @@ class MainActivity : AppCompatActivity() {
         setScreen(root)
     }
 
+    // ---------- Section : TV, Films, Séries ----------
+
     private fun showSection(mode: String) {
         val a = api ?: return
         val live = mode == "live"
@@ -637,8 +665,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         var entries: List<Pair<String, String>> =
-            listOf(CAT_FAV to "⭐ Favoris", CAT_ALL to "Tout")
-        var selected = 1
+            listOf(CAT_FAV to "⭐ Favoris", CAT_RECENT to "🕒 Récents", CAT_ALL to "Tout")
+        var selected = 2
         var all: List<XItem> = emptyList()
         var episodes: List<XItem> = emptyList()
         var shown: List<XItem> = emptyList()
@@ -703,14 +731,22 @@ class MainActivity : AppCompatActivity() {
             val q = search.text.toString().trim()
             val cid = entries[selected].first
             val base = if (inEpisodes) episodes else all
-            shown = base.filter {
-                val inCat = when {
-                    inEpisodes -> true
-                    cid == CAT_ALL -> true
-                    cid == CAT_FAV -> isFavorite("$mode:${it.id}")
-                    else -> it.categoryId == cid
+            shown = if (cid == CAT_RECENT && !inEpisodes) {
+                // Trie selon l'ordre des récents
+                val order = recentKeys()
+                val map = all.associateBy { "$mode:${it.id}" }
+                order.mapNotNull { map[it] }
+                    .filter { q.isEmpty() || it.name.contains(q, true) }
+            } else {
+                base.filter {
+                    val inCat = when {
+                        inEpisodes -> true
+                        cid == CAT_ALL -> true
+                        cid == CAT_FAV -> isFavorite("$mode:${it.id}")
+                        else -> it.categoryId == cid
+                    }
+                    inCat && (q.isEmpty() || it.name.contains(q, true))
                 }
-                inCat && (q.isEmpty() || it.name.contains(q, true))
             }
             titleView.text = if (inEpisodes) seriesName else title
             grid?.numColumns = if (inEpisodes) 1 else GridView.AUTO_FIT
@@ -722,7 +758,8 @@ class MainActivity : AppCompatActivity() {
                 favCheck = { isFavorite("$mode:${it.id}") },
                 onStar = { item ->
                     toggleFav("$mode:${item.id}")
-                    if (!inEpisodes && entries[selected].first == CAT_FAV) refresh()
+                    if (!inEpisodes && (entries[selected].first == CAT_FAV ||
+                            entries[selected].first == CAT_RECENT)) refresh()
                 },
                 subOf = { item ->
                     when {
@@ -835,15 +872,27 @@ class MainActivity : AppCompatActivity() {
             if (entries[pos].first == CAT_FAV && shown.isEmpty()) {
                 toast("Aucun favori : touchez l'étoile ☆ sur un élément")
             }
+            if (entries[pos].first == CAT_RECENT && shown.isEmpty()) {
+                toast("Aucun élément récent pour l'instant")
+            }
         }
 
         itemsView.setOnItemClickListener { _, _, pos, _ ->
             if (pos < shown.size) {
                 val item = shown[pos]
                 when {
-                    live -> play(a.liveUrl(item.id), null)
-                    inEpisodes -> openPlayer(a.episodeUrl(item.id, item.ext), "ep:${item.id}")
-                    mode == "vod" -> openPlayer(a.movieUrl(item.id, item.ext), "vod:${item.id}")
+                    live -> {
+                        addRecent("live:${item.id}")
+                        play(a.liveUrl(item.id), null)
+                    }
+                    inEpisodes -> {
+                        addRecent("ep:${item.id}")
+                        openPlayer(a.episodeUrl(item.id, item.ext), "ep:${item.id}")
+                    }
+                    mode == "vod" -> {
+                        addRecent("vod:${item.id}")
+                        openPlayer(a.movieUrl(item.id, item.ext), "vod:${item.id}")
+                    }
                     else -> scope.launch {
                         try {
                             val cached = cacheEpisodes[item.id]
@@ -855,6 +904,7 @@ class MainActivity : AppCompatActivity() {
                             if (eps.isEmpty()) {
                                 toast("Aucun épisode trouvé")
                             } else {
+                                addRecent("series:${item.id}")
                                 episodes = eps
                                 seriesName = item.name
                                 inEpisodes = true
@@ -873,7 +923,6 @@ class MainActivity : AppCompatActivity() {
 
         catList.adapter = catAdapter(entries.map { it.second }) { selected }
 
-        // 1) Si le cache est déjà rempli, on affiche instantanément
         val cachedCats = when (mode) {
             "live" -> cacheLiveCats
             "vod" -> cacheVodCats
@@ -885,16 +934,15 @@ class MainActivity : AppCompatActivity() {
             else -> cacheSeries
         }
         if (cachedCats != null && cachedItems != null) {
-            entries = listOf(CAT_FAV to "⭐ Favoris", CAT_ALL to "Tout") +
-                cachedCats.map { it.id to it.name }
-            selected = 1
+            entries = listOf(CAT_FAV to "⭐ Favoris", CAT_RECENT to "🕒 Récents",
+                CAT_ALL to "Tout") + cachedCats.map { it.id to it.name }
+            selected = 2
             all = cachedItems
             catList.adapter = catAdapter(entries.map { it.second }) { selected }
             refresh()
             return
         }
 
-        // 2) Sinon on charge les catégories d'abord (affichage rapide), puis les éléments
         toast("Chargement...")
         scope.launch {
             try {
@@ -905,9 +953,9 @@ class MainActivity : AppCompatActivity() {
                         else -> a.seriesCategories().also { cacheSeriesCats = it }
                     }
                 }
-                entries = listOf(CAT_FAV to "⭐ Favoris", CAT_ALL to "Tout") +
-                    categories.map { it.id to it.name }
-                selected = 1
+                entries = listOf(CAT_FAV to "⭐ Favoris", CAT_RECENT to "🕒 Récents",
+                    CAT_ALL to "Tout") + categories.map { it.id to it.name }
+                selected = 2
                 catList.adapter = catAdapter(entries.map { it.second }) { selected }
 
                 val items = withContext(Dispatchers.IO) {
