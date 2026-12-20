@@ -2,9 +2,12 @@ package com.example.iptvplayer
 
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
+import android.app.UiModeManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -15,7 +18,9 @@ import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
@@ -27,6 +32,7 @@ import android.text.Spanned
 import android.text.TextUtils
 import android.text.style.ForegroundColorSpan
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -34,6 +40,7 @@ import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.widget.AbsListView
+import android.widget.AdapterView
 import android.widget.BaseAdapter
 import android.widget.Button
 import android.widget.EditText
@@ -91,6 +98,10 @@ class MainActivity : AppCompatActivity() {
     private var currentKey: String? = null
     private var splashJob: Job? = null
     private var currentToast: Toast? = null
+
+    // Mode télécommande (TV) ou tactile (mobile)
+    private var tvMode = false
+    private var keyHandler: ((KeyEvent) -> Boolean)? = null
 
     private var cacheLiveCats: List<XCategory>? = null
     private var cacheVodCats: List<XCategory>? = null
@@ -158,6 +169,52 @@ class MainActivity : AppCompatActivity() {
         intArrayOf(CYAN_D, ACCENT)
     ).apply { cornerRadius = dp(radius).toFloat() }
 
+    // ---------- Mode TV / mobile ----------
+
+    private fun detectTv(): Boolean {
+        val ui = getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
+        val isTv = ui?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
+        return isTv || packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+    }
+
+    private fun loadUiMode() {
+        val m = getSharedPreferences("ui", Context.MODE_PRIVATE)
+            .getString("mode", "auto") ?: "auto"
+        tvMode = when (m) {
+            "tv" -> true
+            "mobile" -> false
+            else -> detectTv()
+        }
+    }
+
+    // Contour cyan autour de l'élément sélectionné à la télécommande
+    private fun focusRing(radius: Int): Drawable {
+        val on = GradientDrawable().apply {
+            setColor(Color.TRANSPARENT)
+            setStroke(dp(3), CYAN)
+            cornerRadius = dp(radius).toFloat()
+        }
+        val sl = StateListDrawable()
+        sl.addState(intArrayOf(android.R.attr.state_focused), on)
+        sl.addState(intArrayOf(), ColorDrawable(Color.TRANSPARENT))
+        return sl
+    }
+
+    private fun selectorRing(): Drawable = GradientDrawable().apply {
+        setColor(Color.parseColor("#22FFFFFF"))
+        setStroke(dp(3), CYAN)
+        cornerRadius = dp(10).toFloat()
+    }
+
+    // Rend un élément sélectionnable à la télécommande (mode TV uniquement)
+    private fun <T : View> T.tvFocus(radius: Int = 12): T {
+        if (tvMode) {
+            isFocusable = true
+            foreground = focusRing(radius)
+        }
+        return this
+    }
+
     private fun lp(w: Int, h: Int, weight: Float = 0f, margin: Int = 0) =
         LinearLayout.LayoutParams(w, h, weight).apply {
             setMargins(dp(margin), dp(margin), dp(margin), dp(margin))
@@ -200,14 +257,14 @@ class MainActivity : AppCompatActivity() {
                 InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             }
             maxLines = 1
-        }
+        }.tvFocus(10)
 
     private fun button(text: String, color: Int = 0) = Button(this).apply {
         this.text = text
         setTextColor(Color.WHITE)
         background = if (color == 0) gradientBg(10) else round(color, 10)
         isAllCaps = false
-    }
+    }.tvFocus(10)
 
     // ---------- Icônes dessinées en code ----------
 
@@ -536,6 +593,7 @@ class MainActivity : AppCompatActivity() {
         val ic = icon(kind, 10)
         ic.tint = if (selected) CYAN else Color.WHITE
         if (selected) ic.background = round(Color.parseColor("#33FFFFFF"), 12)
+        ic.tvFocus(12)
         ic.setOnClickListener { onClick() }
         return ic
     }
@@ -550,8 +608,9 @@ class MainActivity : AppCompatActivity() {
         rail.gravity = Gravity.CENTER
         rail.setBackgroundColor(Color.parseColor("#80000000"))
         rail.setPadding(dp(8), dp(8), dp(8), dp(8))
+        val sz = if (tvMode) 52 else 44
         fun add(v: View) {
-            val params = lp(dp(44), dp(44), 0f, 0)
+            val params = lp(dp(sz), dp(sz), 0f, 0)
             params.topMargin = dp(6)
             params.bottomMargin = dp(6)
             rail.addView(v, params)
@@ -671,6 +730,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setScreen(content: View, bg: Int = BG) {
+        keyHandler = null
         (content.parent as? ViewGroup)?.removeView(content)
         val frame = FrameLayout(this).apply { setBackgroundColor(bg) }
         frame.addView(content, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -880,6 +940,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setupEdgeToEdge()
+        loadUiMode()
         val exo = ExoPlayer.Builder(this).build()
         exo.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
@@ -1009,6 +1070,33 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
+        // Choix de l'appareil : mobile (tactile) ou TV (télécommande)
+        fun modeChip(text: String, value: String, selected: Boolean) = TextView(this).apply {
+            this.text = text
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            background = if (selected) gradientBg(18) else outline(CARD, 18)
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            setOnClickListener {
+                getSharedPreferences("ui", Context.MODE_PRIVATE).edit()
+                    .putString("mode", value).apply()
+                loadUiMode()
+                showLogin(false)
+            }
+        }.tvFocus(18)
+
+        val modeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(label("Appareil", 13f, GRAY), lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(10) })
+            addView(
+                modeChip("📱 Mobile", "mobile", !tvMode),
+                lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(8) }
+            )
+            addView(modeChip("📺 TV", "tv", tvMode), lp(WRAP, WRAP, 0f, 0))
+        }
+
         val logo = ImageView(this).apply { setImageResource(R.drawable.nuvex_icon) }
         val left = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1038,9 +1126,11 @@ class MainActivity : AppCompatActivity() {
             addView(user, lp(MATCH, WRAP, 0f, 6))
             addView(pass, lp(MATCH, WRAP, 0f, 6))
             addView(btn, lp(MATCH, WRAP, 0f, 6))
+            addView(modeRow, lp(MATCH, WRAP, 0f, 6).apply { topMargin = dp(10) })
         }
         val right = ScrollView(this).apply {
             isFillViewport = true
+            if (tvMode) descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
             addView(form, ViewGroup.LayoutParams(MATCH, MATCH))
         }
         val divider = View(this).apply { setBackgroundColor(LINE) }
@@ -1121,6 +1211,8 @@ class MainActivity : AppCompatActivity() {
         var returnAction: (() -> Unit)? = null
         var lastBack = 0L
         var bgUrl: String? = null
+        var liveId: String? = null
+        var liveIndex = -1
 
         // ----- Fond flou (affiche en cours) -----
         val bgImg = ImageView(this).apply {
@@ -1151,6 +1243,7 @@ class MainActivity : AppCompatActivity() {
         }
         val chipsScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
+            if (tvMode) descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
             addView(chipsRow, FrameLayout.LayoutParams(WRAP, WRAP))
         }
         val topRow = LinearLayout(this).apply {
@@ -1175,6 +1268,14 @@ class MainActivity : AppCompatActivity() {
             dividerHeight = dp(4)
             setSelector(android.R.color.transparent)
         }
+        if (tvMode) {
+            itemsView.setSelector(selectorRing())
+            itemsView.setDrawSelectorOnTop(true)
+        }
+
+        fun focusList() {
+            if (tvMode) itemsView.post { itemsView.requestFocus() }
+        }
 
         val fsButton = TextView(this).apply {
             text = "⛶"
@@ -1182,7 +1283,7 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.WHITE)
             background = round(Color.parseColor("#99000000"), 8)
             setPadding(dp(12), dp(6), dp(12), dp(6))
-        }
+        }.tvFocus(8)
         val livePv: PlayerView? = if (live) PlayerView(this).apply {
             player = this@MainActivity.player
             setBackgroundColor(Color.BLACK)
@@ -1241,21 +1342,29 @@ class MainActivity : AppCompatActivity() {
             if (!live) setBackdrop(shown.firstOrNull()?.icon)
         }
 
+        // ----- Catégories en ligne -----
+        val chipViews = mutableListOf<TextView>()
+
+        fun styleChips() {
+            chipViews.forEachIndexed { i, c ->
+                c.background = if (i == selected) gradientBg(18)
+                else outline(Color.parseColor("#99181C26"), 18)
+                c.setPadding(dp(16), dp(8), dp(16), dp(8))
+            }
+        }
+
         fun rebuildChips() {
             chipsRow.removeAllViews()
+            chipViews.clear()
             entries.forEachIndexed { i, e ->
-                val sel = i == selected
                 val chip = TextView(this).apply {
                     text = e.second
                     textSize = 14f
                     setTextColor(Color.WHITE)
                     maxLines = 1
-                    background = if (sel) gradientBg(18)
-                    else outline(Color.parseColor("#99181C26"), 18)
-                    setPadding(dp(16), dp(8), dp(16), dp(8))
                     setOnClickListener {
                         selected = i
-                        rebuildChips()
+                        styleChips()
                         refresh()
                         if (entries[i].first == CAT_FAV && shown.isEmpty()) {
                             toast("Aucun favori : touchez l'étoile ☆ sur un élément")
@@ -1264,14 +1373,16 @@ class MainActivity : AppCompatActivity() {
                             toast("Aucun élément récent pour l'instant")
                         }
                     }
-                }
+                }.tvFocus(18)
+                chipViews.add(chip)
                 chipsRow.addView(chip, lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(8) })
             }
+            styleChips()
         }
 
         fun showFavorites() {
             selected = 0
-            rebuildChips()
+            styleChips()
             refresh()
             val n = (getSharedPreferences("xtream", Context.MODE_PRIVATE)
                 .getString("name", "") ?: "").trim()
@@ -1324,6 +1435,43 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     lastBack = now
                     toast("Appuyez encore pour quitter")
+                }
+            }
+        }
+
+        // ----- Zapping à la télécommande (TV en direct, plein écran) -----
+        fun zap(delta: Int) {
+            if (shown.isEmpty()) return
+            val base = if (liveIndex in shown.indices) liveIndex else 0
+            val n = (base + delta).coerceIn(0, shown.size - 1)
+            if (n == liveIndex) return
+            val ch = shown[n]
+            liveIndex = n
+            liveId = ch.id
+            addRecent("live:${ch.id}")
+            play(a.liveUrl(ch.id), null)
+            itemsView.setSelection(n)
+            toast(ch.name)
+        }
+
+        val liveKeys: (KeyEvent) -> Boolean = { e ->
+            if (!fullscreen || TrackPicker.open) {
+                false
+            } else {
+                when (e.keyCode) {
+                    KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_DOWN -> {
+                        zap(-1)
+                        true
+                    }
+                    KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_UP -> {
+                        zap(1)
+                        true
+                    }
+                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                        TrackPicker.show(this, this@MainActivity.player)
+                        true
+                    }
+                    else -> false
                 }
             }
         }
@@ -1481,6 +1629,23 @@ class MainActivity : AppCompatActivity() {
                 addView(bottomButtons, lp(MATCH, WRAP, 0f, 0))
             }
 
+            // --- Mode TV : boutons sélectionnables, commandes tactiles masquées ---
+            if (tvMode) {
+                backBtn.tvFocus(20)
+                gearBtn.tvFocus(20)
+                rewindBtn.tvFocus(27)
+                playPauseBtn.tvFocus(32)
+                forwardBtn.tvFocus(27)
+                progressBar.tvFocus(8)
+                progressBar.keyProgressIncrement = 5
+                aspectBtn.tvFocus(10)
+                speedBtn.tvFocus(10)
+                brightBox.visibility = View.GONE
+                volBox.visibility = View.GONE
+                castBtn.visibility = View.GONE
+                lockBtn.visibility = View.GONE
+            }
+
             val overlayBg = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 intArrayOf(
@@ -1571,6 +1736,7 @@ class MainActivity : AppCompatActivity() {
                     audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVol
                 refreshState()
                 poke()
+                if (tvMode) playPauseBtn.post { playPauseBtn.requestFocus() }
             }
 
             fun showPill() {
@@ -1651,8 +1817,16 @@ class MainActivity : AppCompatActivity() {
             progressBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, value: Int, fromUser: Boolean) {
                     if (fromUser) {
-                        val dur = this@MainActivity.player?.duration ?: 0L
-                        if (dur > 0) currentTime.text = fmt(dur * value / 1000)
+                        val p = this@MainActivity.player
+                        val dur = p?.duration ?: 0L
+                        if (dur > 0) {
+                            currentTime.text = fmt(dur * value / 1000)
+                            // Télécommande : la lecture suit directement la barre
+                            if (!dragging) {
+                                p?.seekTo(dur * value / 1000)
+                                poke()
+                            }
+                        }
                     }
                 }
 
@@ -1687,8 +1861,65 @@ class MainActivity : AppCompatActivity() {
                 if (locked) {
                     showPill()
                     toast("Écran verrouillé")
+                } else if (tvMode && visible) {
+                    hideControls()
                 } else {
                     closePlayer()
+                }
+            }
+
+            // ----- Télécommande : touches du lecteur -----
+            fun seekBy(ms: Long) {
+                val p = this@MainActivity.player ?: return
+                val dur = p.duration
+                var t = p.currentPosition + ms
+                if (t < 0L) t = 0L
+                if (dur > 0 && t > dur) t = dur
+                p.seekTo(t)
+                toast((if (ms < 0) "⏪ " else "⏩ ") + fmt(t))
+            }
+
+            fun togglePlay() {
+                val p = this@MainActivity.player ?: return
+                if (p.playWhenReady) p.pause() else p.play()
+                refreshState()
+            }
+
+            if (tvMode) {
+                keyHandler = { e ->
+                    if (TrackPicker.open) {
+                        false
+                    } else if (!visible) {
+                        when (e.keyCode) {
+                            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> {
+                                seekBy(-10000L)
+                                true
+                            }
+                            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+                                seekBy(10000L)
+                                true
+                            }
+                            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
+                            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                                togglePlay()
+                                showControls()
+                                true
+                            }
+                            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
+                                showControls()
+                                true
+                            }
+                            else -> false
+                        }
+                    } else {
+                        poke()
+                        if (e.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
+                            togglePlay()
+                            true
+                        } else {
+                            false
+                        }
+                    }
                 }
             }
 
@@ -1729,6 +1960,7 @@ class MainActivity : AppCompatActivity() {
 
             // Barre du haut : retour, titre, cœur
             val backB = circleIcon("back", 8)
+            backB.tvFocus(20)
             backB.setOnClickListener { closeDetail() }
             val titleT = TextView(this).apply {
                 text = item.name
@@ -1743,6 +1975,7 @@ class MainActivity : AppCompatActivity() {
                 textSize = 28f
                 setPadding(dp(8), 0, dp(8), 0)
             }
+            heart.tvFocus(20)
             fun paintHeart() {
                 val f = isFavorite(favKey)
                 heart.text = if (f) "♥" else "♡"
@@ -1795,7 +2028,7 @@ class MainActivity : AppCompatActivity() {
                 gravity = Gravity.CENTER
                 background = gradientBg(10)
                 setPadding(dp(20), dp(10), dp(20), dp(10))
-            }
+            }.tvFocus(10)
             val trailerBtn = TextView(this).apply {
                 text = "▶  Bande-annonce"
                 textSize = 15f
@@ -1804,7 +2037,7 @@ class MainActivity : AppCompatActivity() {
                 background = outline(CARD2, 10)
                 setPadding(dp(20), dp(10), dp(20), dp(10))
                 visibility = View.GONE
-            }
+            }.tvFocus(10)
             val btnRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 addView(playBtn, lp(WRAP, WRAP, 0f, 0))
@@ -1854,6 +2087,7 @@ class MainActivity : AppCompatActivity() {
             }
             val dScroll = ScrollView(this).apply {
                 isFillViewport = false
+                if (tvMode) descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
                 addView(dContent, ViewGroup.LayoutParams(MATCH, WRAP))
             }
             val dColumn = LinearLayout(this).apply {
@@ -1973,7 +2207,7 @@ class MainActivity : AppCompatActivity() {
                             addView(nameT)
                             addView(subT)
                             setOnClickListener { playEpisode(ep) }
-                        }
+                        }.tvFocus(10)
                         epList.addView(row, lp(MATCH, WRAP, 0f, 0).apply { bottomMargin = dp(6) })
                     }
                 }
@@ -2014,6 +2248,7 @@ class MainActivity : AppCompatActivity() {
 
             setScreen(page)
             onBack = { closeDetail() }
+            if (tvMode) playBtn.post { playBtn.requestFocus() }
         }
 
         sectionBack = { goBack() }
@@ -2035,20 +2270,65 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
+        // Télécommande : le fond suit l'affiche sélectionnée
+        if (tvMode && !live) {
+            itemsView.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(
+                    parent: AdapterView<*>?,
+                    view: View?,
+                    position: Int,
+                    id: Long
+                ) {
+                    if (position in shown.indices) setBackdrop(shown[position].icon)
+                }
+
+                override fun onNothingSelected(parent: AdapterView<*>?) {}
+            }
+        }
+
         itemsView.setOnItemClickListener { _, _, pos, _ ->
             if (pos < shown.size) {
                 val item = shown[pos]
                 if (live) {
-                    addRecent("live:${item.id}")
-                    play(a.liveUrl(item.id), null)
+                    if (tvMode && !fullscreen && item.id == liveId) {
+                        // Second OK sur la même chaîne : plein écran
+                        setFullscreen(true)
+                    } else {
+                        liveId = item.id
+                        liveIndex = pos
+                        addRecent("live:${item.id}")
+                        play(a.liveUrl(item.id), null)
+                    }
                 } else {
                     openDetail(item)
                 }
             }
         }
 
+        // Télécommande : maintenir OK = ajouter ou retirer des favoris
+        if (tvMode) {
+            itemsView.setOnItemLongClickListener { _, _, pos, _ ->
+                if (pos < shown.size) {
+                    val item = shown[pos]
+                    toggleFav("$mode:${item.id}")
+                    toast(
+                        if (isFavorite("$mode:${item.id}")) "Ajouté aux favoris"
+                        else "Retiré des favoris"
+                    )
+                    if (entries[selected].first == CAT_FAV ||
+                        entries[selected].first == CAT_RECENT) {
+                        refresh()
+                    } else {
+                        (itemsView.adapter as? BaseAdapter)?.notifyDataSetChanged()
+                    }
+                }
+                true
+            }
+        }
+
         setScreen(root)
         onBack = sectionBack
+        keyHandler = if (live && tvMode) liveKeys else null
         rebuildChips()
 
         val cachedCats = when (mode) {
@@ -2070,6 +2350,7 @@ class MainActivity : AppCompatActivity() {
             all = cachedItems
             rebuildChips()
             refresh()
+            focusList()
             return
         }
 
@@ -2099,6 +2380,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 all = items
                 refresh()
+                focusList()
                 toast("${all.size} éléments")
             } catch (e: Exception) {
                 toast("Erreur : ${e.message}")
@@ -2136,8 +2418,19 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // Touches de la télécommande traitées avant les boutons à l'écran
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val h = keyHandler
+        if (h != null && event.action == KeyEvent.ACTION_DOWN && h(event)) return true
+        return super.dispatchKeyEvent(event)
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        if (TrackPicker.open) {
+            TrackPicker.dismiss()
+            return
+        }
         val b = onBack
         if (b != null) b() else super.onBackPressed()
     }
