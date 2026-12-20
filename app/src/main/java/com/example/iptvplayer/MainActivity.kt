@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -215,7 +216,6 @@ class MainActivity : AppCompatActivity() {
         prefs.edit().putStringSet("set", s).apply()
     }
 
-    // Récents : liste ordonnée du plus récent au plus ancien, séparée par "\n"
     private fun recentKeys(): List<String> {
         val raw = getSharedPreferences("recent", Context.MODE_PRIVATE)
             .getString("list", "") ?: ""
@@ -732,7 +732,6 @@ class MainActivity : AppCompatActivity() {
             val cid = entries[selected].first
             val base = if (inEpisodes) episodes else all
             shown = if (cid == CAT_RECENT && !inEpisodes) {
-                // Trie selon l'ordre des récents
                 val order = recentKeys()
                 val map = all.associateBy { "$mode:${it.id}" }
                 order.mapNotNull { map[it] }
@@ -830,6 +829,7 @@ class MainActivity : AppCompatActivity() {
             refresh()
         }
 
+        // Plein écran avec flèche + bouton 🌐 cachés, réapparaissant au toucher
         fun openPlayer(url: String, key: String) {
             val pv = PlayerView(this).apply {
                 player = this@MainActivity.player
@@ -853,9 +853,44 @@ class MainActivity : AppCompatActivity() {
                     }
                 )
             }
-            TrackPicker.attach(this, player, box, pv, 8) { true }
+            val trackBtn = TrackPicker.attach(this, player, box, pv, 8) { true }
             setScreen(box, Color.BLACK)
             onBack = { closePlayer() }
+
+            // Cache initialement les deux boutons
+            closeBtn.visibility = View.GONE
+            trackBtn?.visibility = View.GONE
+
+            var hideJob: Job? = null
+            fun showControls() {
+                closeBtn.visibility = View.VISIBLE
+                trackBtn?.visibility = View.VISIBLE
+                closeBtn.animate().alpha(1f).setDuration(200).start()
+                trackBtn?.animate()?.alpha(1f)?.setDuration(200)?.start()
+                hideJob?.cancel()
+                hideJob = scope.launch {
+                    delay(3000)
+                    closeBtn.animate().alpha(0f).setDuration(300)
+                        .withEndAction { closeBtn.visibility = View.GONE }.start()
+                    trackBtn?.animate()?.alpha(0f)?.setDuration(300)
+                        ?.withEndAction { trackBtn.visibility = View.GONE }?.start()
+                }
+            }
+
+            // Intercepte le toucher sur la surface vidéo
+            pv.setOnTouchListener { _, event ->
+                if (event.action == MotionEvent.ACTION_UP) {
+                    showControls()
+                }
+                false
+            }
+            box.setOnTouchListener { _, event ->
+                if (event.action == MotionEvent.ACTION_UP) {
+                    showControls()
+                }
+                false
+            }
+
             play(url, key)
         }
 
