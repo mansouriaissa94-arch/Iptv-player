@@ -2,12 +2,9 @@ package com.example.iptvplayer
 
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
-import android.app.UiModeManager
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.content.res.ColorStateList
-import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -30,7 +27,6 @@ import android.text.Spanned
 import android.text.TextUtils
 import android.text.style.ForegroundColorSpan
 import android.view.Gravity
-import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -120,50 +116,6 @@ class MainActivity : AppCompatActivity() {
     private val CAT_FAV = "__fav__"
     private val CAT_RECENT = "__recent__"
     private val RECENT_MAX = 40
-
-    // ---------- Mode Mobile / TV ----------
-    private var isTvMode: Boolean = false
-    private var forceTvMode: Boolean = false
-
-    private fun detectTv(): Boolean {
-        val ui = getSystemService(Context.UI_MODE_SERVICE) as UiModeManager
-        val isTv = ui.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
-        val noTouch = !packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)
-        return isTv || noTouch
-    }
-
-    private fun initMode() {
-        val prefs = getSharedPreferences("mode", Context.MODE_PRIVATE)
-        val saved = prefs.getString("mode", "auto") ?: "auto"
-        isTvMode = when (saved) {
-            "tv" -> true
-            "mobile" -> false
-            else -> detectTv()
-        }
-        forceTvMode = saved == "tv"
-    }
-
-    private fun setMode(mode: String) {
-        getSharedPreferences("mode", Context.MODE_PRIVATE).edit().putString("mode", mode).apply()
-        initMode()
-        showLogin(false)
-    }
-
-    private fun focusable(v: View): View {
-        v.isFocusable = true
-        v.isFocusableInTouchMode = false
-        v.setOnFocusChangeListener { view, hasFocus ->
-            if (hasFocus) {
-                view.animate().scaleX(1.05f).scaleY(1.05f).setDuration(120).start()
-                if (isTvMode) {
-                    view.background = outline(CYAN, 12)
-                }
-            } else {
-                view.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
-            }
-        }
-        return v
-    }
 
     // Chargeur d'images : plus de téléchargements en parallèle, cache sur le téléphone
     private val imageLoader: ImageLoader by lazy {
@@ -585,7 +537,7 @@ class MainActivity : AppCompatActivity() {
         ic.tint = if (selected) CYAN else Color.WHITE
         if (selected) ic.background = round(Color.parseColor("#33FFFFFF"), 12)
         ic.setOnClickListener { onClick() }
-        return focusable(ic)
+        return ic
     }
 
     private fun buildRail(
@@ -691,7 +643,7 @@ class MainActivity : AppCompatActivity() {
         return row to v
     }
 
-    // ---------- Plein écran ----------
+    // ---------- Plein écran : toute la place sauf la bande de l'encoche ----------
 
     private fun setupEdgeToEdge() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -731,10 +683,6 @@ class MainActivity : AppCompatActivity() {
         }
         setContentView(frame)
         ViewCompat.requestApplyInsets(frame)
-        if (isTvMode) {
-            content.isFocusableInTouchMode = true
-            content.requestFocus()
-        }
     }
 
     private fun fmt(ms: Long): String {
@@ -831,6 +779,7 @@ class MainActivity : AppCompatActivity() {
                     textSize = if (asGrid) 12f else 15f
                     setTextColor(Color.WHITE)
                     maxLines = 2
+                    // Deux lignes réservées : toutes les affiches restent alignées
                     minLines = if (asGrid) 2 else 1
                     ellipsize = TextUtils.TruncateAt.END
                 }
@@ -888,16 +837,6 @@ class MainActivity : AppCompatActivity() {
                 }
                 holder = Holder(img, name, sub, star)
                 built.tag = holder
-                built.isFocusable = true
-                built.isFocusableInTouchMode = false
-                built.setOnFocusChangeListener { v, hasFocus ->
-                    if (hasFocus) {
-                        v.animate().scaleX(1.04f).scaleY(1.04f).setDuration(100).start()
-                        (v.parent as? ViewGroup)?.requestChildFocus(v, v)
-                    } else {
-                        v.animate().scaleX(1f).scaleY(1f).setDuration(100).start()
-                    }
-                }
                 view = built
             } else {
                 view = convertView
@@ -925,6 +864,7 @@ class MainActivity : AppCompatActivity() {
                 holder.img.load(ColorDrawable(CARD2))
             } else {
                 holder.img.load(icon, imageLoader) {
+                    // Image réduite dès le décodage : plus rapide et moins de mémoire
                     if (asGrid) size(dp(200), dp(290)) else size(dp(120), dp(120))
                     crossfade(150)
                     placeholder(ColorDrawable(CARD2))
@@ -940,7 +880,6 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setupEdgeToEdge()
-        initMode()
         val exo = ExoPlayer.Builder(this).build()
         exo.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
@@ -1069,23 +1008,6 @@ class MainActivity : AppCompatActivity() {
                 pass.text.toString()
             )
         }
-        focusable(btn)
-
-        // Sélecteur de mode Mobile / TV
-        val modeRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            addView(label("Mode :", 14f, GRAY), lp(WRAP, WRAP, 0f, 0))
-        }
-        fun modeBtn(text: String, mode: String) = button(text, CARD).apply {
-            textSize = 13f
-            setPadding(dp(10), dp(6), dp(10), dp(6))
-            setOnClickListener { setMode(mode) }
-            focusable(this)
-        }
-        modeRow.addView(modeBtn("Auto", "auto"), lp(WRAP, WRAP, 0f, 4))
-        modeRow.addView(modeBtn("Mobile", "mobile"), lp(WRAP, WRAP, 0f, 4))
-        modeRow.addView(modeBtn("TV", "tv"), lp(WRAP, WRAP, 0f, 4))
 
         val logo = ImageView(this).apply { setImageResource(R.drawable.nuvex_icon) }
         val left = LinearLayout(this).apply {
@@ -1115,7 +1037,6 @@ class MainActivity : AppCompatActivity() {
             addView(server, lp(MATCH, WRAP, 0f, 6))
             addView(user, lp(MATCH, WRAP, 0f, 6))
             addView(pass, lp(MATCH, WRAP, 0f, 6))
-            addView(modeRow, lp(WRAP, WRAP, 0f, 6))
             addView(btn, lp(MATCH, WRAP, 0f, 6))
         }
         val right = ScrollView(this).apply {
@@ -1136,10 +1057,6 @@ class MainActivity : AppCompatActivity() {
         }
         setScreen(root)
         root.animate().alpha(1f).setDuration(400).start()
-
-        if (isTvMode) {
-            btn.requestFocus()
-        }
 
         if (auto && savedServer.isNotEmpty() && savedUser.isNotEmpty() && savedPass.isNotEmpty()) {
             connect(savedName, savedServer, savedUser, savedPass)
@@ -1265,7 +1182,6 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.WHITE)
             background = round(Color.parseColor("#99000000"), 8)
             setPadding(dp(12), dp(6), dp(12), dp(6))
-            isFocusable = true
         }
         val livePv: PlayerView? = if (live) PlayerView(this).apply {
             player = this@MainActivity.player
@@ -1337,18 +1253,6 @@ class MainActivity : AppCompatActivity() {
                     background = if (sel) gradientBg(18)
                     else outline(Color.parseColor("#99181C26"), 18)
                     setPadding(dp(16), dp(8), dp(16), dp(8))
-                    isFocusable = true
-                    isFocusableInTouchMode = false
-                    setOnFocusChangeListener { v, hasFocus ->
-                        if (hasFocus) {
-                            v.animate().scaleX(1.05f).scaleY(1.05f).setDuration(100).start()
-                            v.background = outline(CYAN, 18)
-                        } else {
-                            v.animate().scaleX(1f).scaleY(1f).setDuration(100).start()
-                            v.background = if (sel) gradientBg(18)
-                            else outline(Color.parseColor("#99181C26"), 18)
-                        }
-                    }
                     setOnClickListener {
                         selected = i
                         rebuildChips()
@@ -1444,7 +1348,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         // ---------- LECTEUR FILMS / ÉPISODES ----------
-        fun openPlayer(url: String, key: String?, displayName: String) {
+        fun openPlayer(url: String, key: String, displayName: String) {
             val pv = PlayerView(this).apply {
                 player = this@MainActivity.player
                 setBackgroundColor(Color.BLACK)
@@ -1556,7 +1460,7 @@ class MainActivity : AppCompatActivity() {
                     leftMargin = dp(10)
                 })
             }
-            val speedText = label("Vitesse (${speedLabel(speeds[speedIndex])})", 16f)
+            val speedText = label("The vitesse (${speedLabel(speeds[speedIndex])})", 16f)
             val speedBtn = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -1740,7 +1644,7 @@ class MainActivity : AppCompatActivity() {
             speedBtn.setOnClickListener {
                 speedIndex = (speedIndex + 1) % speeds.size
                 this@MainActivity.player?.setPlaybackSpeed(speeds[speedIndex])
-                speedText.text = "Vitesse (${speedLabel(speeds[speedIndex])})"
+                speedText.text = "The vitesse (${speedLabel(speeds[speedIndex])})"
                 poke()
             }
 
@@ -1777,74 +1681,6 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 true
-            }
-
-            // --- Télécommande TV (D-Pad, OK, Play/Pause, Rewind/FastForward) ---
-            focusable(backBtn)
-            focusable(playPauseBtn)
-            focusable(rewindBtn)
-            focusable(forwardBtn)
-            focusable(gearBtn)
-            focusable(aspectBtn)
-            focusable(speedBtn)
-
-            box.isFocusable = true
-            box.isFocusableInTouchMode = true
-            box.requestFocus()
-            box.setOnKeyListener { _, keyCode, event ->
-                if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
-                val p = this@MainActivity.player
-                when (keyCode) {
-                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
-                    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
-                        if (p?.playWhenReady == true) p.pause() else p?.play()
-                        showControls()
-                        true
-                    }
-                    KeyEvent.KEYCODE_DPAD_LEFT -> {
-                        p?.seekTo((p.currentPosition - 10000).coerceAtLeast(0))
-                        showControls()
-                        true
-                    }
-                    KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                        val dur = p?.duration ?: 0L
-                        val target = (p?.currentPosition ?: 0L) + 10000
-                        p?.seekTo(if (dur > 0 && target > dur) dur else target)
-                        showControls()
-                        true
-                    }
-                    KeyEvent.KEYCODE_DPAD_UP -> {
-                        audio.adjustStreamVolume(
-                            AudioManager.STREAM_MUSIC,
-                            AudioManager.ADJUST_RAISE,
-                            0
-                        )
-                        showControls()
-                        true
-                    }
-                    KeyEvent.KEYCODE_DPAD_DOWN -> {
-                        audio.adjustStreamVolume(
-                            AudioManager.STREAM_MUSIC,
-                            AudioManager.ADJUST_LOWER,
-                            0
-                        )
-                        showControls()
-                        true
-                    }
-                    KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
-                        val dur = p?.duration ?: 0L
-                        val target = (p?.currentPosition ?: 0L) + 30000
-                        p?.seekTo(if (dur > 0 && target > dur) dur else target)
-                        showControls()
-                        true
-                    }
-                    KeyEvent.KEYCODE_MEDIA_REWIND -> {
-                        p?.seekTo((p.currentPosition - 30000).coerceAtLeast(0))
-                        showControls()
-                        true
-                    }
-                    else -> false
-                }
             }
 
             onBack = {
@@ -1885,11 +1721,13 @@ class MainActivity : AppCompatActivity() {
             val infoKey = "$mode:${item.id}"
             addRecent(favKey)
 
+            // Fond : image du film, assombrie
             val dBg = ImageView(this).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 alpha = 0.4f
             }
 
+            // Barre du haut : retour, titre, cœur
             val backB = circleIcon("back", 8)
             backB.setOnClickListener { closeDetail() }
             val titleT = TextView(this).apply {
@@ -1924,6 +1762,7 @@ class MainActivity : AppCompatActivity() {
                 addView(heart, lp(WRAP, WRAP, 0f, 0))
             }
 
+            // Affiche et étoiles
             val poster = ImageView(this).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 background = round(CARD2, 10)
@@ -1942,6 +1781,7 @@ class MainActivity : AppCompatActivity() {
                 addView(starsView, lp(WRAP, WRAP, 0f, 0).apply { topMargin = dp(8) })
             }
 
+            // Informations
             val (rDir, vDir) = infoRow("Dirigé par")
             val (rDate, vDate) = infoRow("Date de sortie")
             val (rDur, vDur) = infoRow("Durée")
@@ -1985,6 +1825,7 @@ class MainActivity : AppCompatActivity() {
                 addView(rightCol, lp(0, WRAP, 1f, 0).apply { leftMargin = dp(18) })
             }
 
+            // Synopsis
             val plotView = TextView(this).apply {
                 textSize = 14f
                 setTextColor(Color.parseColor("#E0E3EE"))
@@ -1992,6 +1833,7 @@ class MainActivity : AppCompatActivity() {
                 visibility = View.GONE
             }
 
+            // Épisodes (séries)
             val epHeader = label("Épisodes", 17f).apply {
                 typeface = Typeface.DEFAULT_BOLD
                 visibility = View.GONE
@@ -2024,12 +1866,7 @@ class MainActivity : AppCompatActivity() {
                 addView(dColumn, FrameLayout.LayoutParams(MATCH, MATCH))
             }
 
-            // Focus TV sur les boutons principaux
-            focusable(backB)
-            focusable(heart)
-            focusable(playBtn)
-            focusable(trailerBtn)
-
+            // ----- Remplissage avec les infos reçues du serveur -----
             fun fill(info: XInfo) {
                 fun put(row: LinearLayout, v: TextView, text: String?) {
                     if (text.isNullOrBlank()) {
@@ -2078,6 +1915,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             if (!isSeries) {
+                // ----- Film -----
                 val pos = resumePos("vod:${item.id}")
                 playBtn.text =
                     if (pos > 10000) "▶  Reprendre (${fmt(pos)})" else "▶  Lire"
@@ -2086,6 +1924,7 @@ class MainActivity : AppCompatActivity() {
                     openPlayer(a.movieUrl(item.id, item.ext), "vod:${item.id}", item.name)
                 }
             } else {
+                // ----- Série -----
                 playBtn.text = "Chargement..."
                 playBtn.alpha = 0.5f
 
@@ -2134,17 +1973,6 @@ class MainActivity : AppCompatActivity() {
                             addView(nameT)
                             addView(subT)
                             setOnClickListener { playEpisode(ep) }
-                            isFocusable = true
-                            isFocusableInTouchMode = false
-                            setOnFocusChangeListener { v, hasFocus ->
-                                if (hasFocus) {
-                                    v.animate().scaleX(1.02f).scaleY(1.02f).setDuration(100).start()
-                                    v.background = outline(CYAN, 10)
-                                } else {
-                                    v.animate().scaleX(1f).scaleY(1f).setDuration(100).start()
-                                    v.background = round(Color.parseColor("#CC181C26"), 10)
-                                }
-                            }
                         }
                         epList.addView(row, lp(MATCH, WRAP, 0f, 0).apply { bottomMargin = dp(6) })
                     }
@@ -2185,7 +2013,6 @@ class MainActivity : AppCompatActivity() {
             }
 
             setScreen(page)
-            if (isTvMode) playBtn.requestFocus()
             onBack = { closeDetail() }
         }
 
@@ -2243,7 +2070,6 @@ class MainActivity : AppCompatActivity() {
             all = cachedItems
             rebuildChips()
             refresh()
-            if (isTvMode) itemsView.requestFocus()
             return
         }
 
@@ -2273,7 +2099,6 @@ class MainActivity : AppCompatActivity() {
                 }
                 all = items
                 refresh()
-                if (isTvMode) itemsView.requestFocus()
                 toast("${all.size} éléments")
             } catch (e: Exception) {
                 toast("Erreur : ${e.message}")
@@ -2291,6 +2116,7 @@ class MainActivity : AppCompatActivity() {
         p.play()
     }
 
+    // Messages : courts pour l'information, longs pour les erreurs
     private fun toast(msg: String) {
         currentToast?.cancel()
         val important = msg.startsWith("Erreur") || msg.startsWith("Lecture") ||
@@ -2314,14 +2140,6 @@ class MainActivity : AppCompatActivity() {
     override fun onBackPressed() {
         val b = onBack
         if (b != null) b() else super.onBackPressed()
-    }
-
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
-            onBack?.invoke()
-            return true
-        }
-        return super.dispatchKeyEvent(event)
     }
 
     override fun onStop() {
