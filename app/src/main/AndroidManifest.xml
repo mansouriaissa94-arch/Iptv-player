@@ -3,12 +3,21 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Compatibilité TV : pas obligatoire d'avoir un écran tactile ou Leanback -->
+    <uses-feature
+        android:name="android.hardware.touchscreen"
+        android:required="false" />
+    <uses-feature
+        android:name="android.software.leanback"
+        android:required="false" />
+
     <application
         android:allowBackup="true"
         android:icon="@drawable/nuvex_icon"
         android:roundIcon="@drawable/nuvex_icon"
         android:label="Nuvex IPTV Player"
         android:usesCleartextTraffic="true"
+        android:banner="@drawable/nuvex_icon"
         android:theme="@style/Theme.AppCompat.DayNight.NoActionBar">
 
         <activity
@@ -19,6 +28,7 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
 
