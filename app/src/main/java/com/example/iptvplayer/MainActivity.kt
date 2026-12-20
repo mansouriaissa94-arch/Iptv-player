@@ -68,6 +68,37 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+// =========================================================================
+// CLASSES DE DONNÉES (Si déjà présentes dans d'autres fichiers, supprime-les ici)
+// =========================================================================
+
+data class XCategory(val id: String, val name: String)
+
+data class XItem(
+    val id: String,
+    val name: String,
+    val icon: String? = null,
+    val ext: String? = null,
+    val categoryId: String? = null
+)
+
+data class XInfo(
+    val director: String? = null,
+    val release: String? = null,
+    val duration: String? = null,
+    val genre: String? = null,
+    val cast: String? = null,
+    val plot: String? = null,
+    val rating5: Float? = null,
+    val backdrop: String? = null,
+    val poster: String? = null,
+    val trailer: String? = null
+)
+
+// =========================================================================
+// ACTIVITÉ PRINCIPALE
+// =========================================================================
+
 class MainActivity : AppCompatActivity() {
 
     private class Holder(
@@ -491,7 +522,6 @@ class MainActivity : AppCompatActivity() {
         return sp
     }
 
-    // Ligne "Titre : valeur" (masquée tant qu'elle n'a pas de valeur)
     private fun infoRow(title: String): Pair<LinearLayout, TextView> {
         val v = TextView(this).apply {
             textSize = 14f
@@ -515,7 +545,7 @@ class MainActivity : AppCompatActivity() {
         return row to v
     }
 
-    // ---------- Plein écran : toute la place sauf la bande de l'encoche ----------
+    // ---------- Plein écran ----------
 
     private fun setupEdgeToEdge() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -1092,10 +1122,6 @@ class MainActivity : AppCompatActivity() {
             }
         } else null
 
-        val liveTrackBtn: TextView? = if (playerBox != null && livePv != null) {
-            TrackPicker.attach(this, player, playerBox, livePv, 70) { fullscreen }
-        } else null
-
         fun refresh() {
             val q = search.text.toString().trim()
             val cid = entries[selected].first
@@ -1168,7 +1194,6 @@ class MainActivity : AppCompatActivity() {
             val pad = if (on) 0 else dp(8)
             root.setPadding(pad, pad, pad, pad)
             fsButton.text = if (on) "✕" else "⛶"
-            liveTrackBtn?.visibility = if (on) View.GONE else View.VISIBLE
         }
 
         fun goBack() {
@@ -1199,7 +1224,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         // ---------- LECTEUR FILMS / ÉPISODES ----------
-        fun openPlayer(url: String, key: String, displayName: String) {
+        fun openPlayer(url: String, key: String?, displayName: String) {
             val pv = PlayerView(this).apply {
                 player = this@MainActivity.player
                 setBackgroundColor(Color.BLACK)
@@ -1224,7 +1249,6 @@ class MainActivity : AppCompatActivity() {
             fun speedLabel(v: Float) =
                 if (v == v.toInt().toFloat()) "${v.toInt()}x" else "${v}x"
 
-            // --- Barre du haut ---
             val backBtn = circleIcon("back", 8)
             val playerTitle = TextView(this).apply {
                 text = displayName
@@ -1250,7 +1274,6 @@ class MainActivity : AppCompatActivity() {
                 addView(gearBtn, lp(dp(40), dp(40), 0f, 0))
             }
 
-            // --- Luminosité (gauche) et volume (droite) ---
             val brightSlider = VSlider(this).apply { value = currentBrightness() }
             val brightBox = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -1268,7 +1291,6 @@ class MainActivity : AppCompatActivity() {
                 addView(volSlider, lp(dp(44), dp(120), 0f, 0).apply { topMargin = dp(10) })
             }
 
-            // --- Contrôles centraux ---
             val rewindBtn = icon("replay10", 2)
             val playPauseBtn = icon("pause", 8)
             val forwardBtn = icon("forward10", 2)
@@ -1282,7 +1304,6 @@ class MainActivity : AppCompatActivity() {
                 addView(forwardBtn, lp(dp(54), dp(54), 0f, 0))
             }
 
-            // --- Barre de progression ---
             val currentTime = label("00:00", 16f)
             val totalTime = label("00:00", 16f)
             val progressBar = SeekBar(this).apply {
@@ -1301,7 +1322,6 @@ class MainActivity : AppCompatActivity() {
                 addView(totalTime, lp(WRAP, WRAP, 0f, 0))
             }
 
-            // --- Aspect Ratio et vitesse ---
             val aspectBtn = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -1311,7 +1331,7 @@ class MainActivity : AppCompatActivity() {
                     leftMargin = dp(10)
                 })
             }
-            val speedText = label("The vitesse (${speedLabel(speeds[speedIndex])})", 16f)
+            val speedText = label("Vitesse (${speedLabel(speeds[speedIndex])})", 16f)
             val speedBtn = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -1495,7 +1515,7 @@ class MainActivity : AppCompatActivity() {
             speedBtn.setOnClickListener {
                 speedIndex = (speedIndex + 1) % speeds.size
                 this@MainActivity.player?.setPlaybackSpeed(speeds[speedIndex])
-                speedText.text = "The vitesse (${speedLabel(speeds[speedIndex])})"
+                speedText.text = "Vitesse (${speedLabel(speeds[speedIndex])})"
                 poke()
             }
 
@@ -1572,13 +1592,11 @@ class MainActivity : AppCompatActivity() {
             val infoKey = "$mode:${item.id}"
             addRecent(favKey)
 
-            // Fond : image du film, assombrie
             val bgImg = ImageView(this).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 alpha = 0.4f
             }
 
-            // Barre du haut : retour, titre, cœur
             val backB = circleIcon("back", 8)
             backB.setOnClickListener { closeDetail() }
             val titleT = TextView(this).apply {
@@ -1613,7 +1631,6 @@ class MainActivity : AppCompatActivity() {
                 addView(heart, lp(WRAP, WRAP, 0f, 0))
             }
 
-            // Affiche et étoiles
             val poster = ImageView(this).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 background = round(CARD2, 10)
@@ -1632,7 +1649,6 @@ class MainActivity : AppCompatActivity() {
                 addView(starsView, lp(WRAP, WRAP, 0f, 0).apply { topMargin = dp(8) })
             }
 
-            // Informations
             val (rDir, vDir) = infoRow("Dirigé par")
             val (rDate, vDate) = infoRow("Date de sortie")
             val (rDur, vDur) = infoRow("Durée")
@@ -1676,7 +1692,6 @@ class MainActivity : AppCompatActivity() {
                 addView(rightCol, lp(0, WRAP, 1f, 0).apply { leftMargin = dp(18) })
             }
 
-            // Synopsis
             val plotView = TextView(this).apply {
                 textSize = 14f
                 setTextColor(Color.parseColor("#E0E3EE"))
@@ -1684,7 +1699,6 @@ class MainActivity : AppCompatActivity() {
                 visibility = View.GONE
             }
 
-            // Épisodes (séries)
             val epHeader = label("Épisodes", 17f).apply {
                 typeface = Typeface.DEFAULT_BOLD
                 visibility = View.GONE
@@ -1717,7 +1731,6 @@ class MainActivity : AppCompatActivity() {
                 addView(column, FrameLayout.LayoutParams(MATCH, MATCH))
             }
 
-            // ----- Remplissage avec les infos reçues du serveur -----
             fun fill(info: XInfo) {
                 fun put(row: LinearLayout, v: TextView, text: String?) {
                     if (text.isNullOrBlank()) {
@@ -1766,7 +1779,6 @@ class MainActivity : AppCompatActivity() {
             }
 
             if (!isSeries) {
-                // ----- Film -----
                 val pos = resumePos("vod:${item.id}")
                 playBtn.text =
                     if (pos > 10000) "▶  Reprendre (${fmt(pos)})" else "▶  Lire"
@@ -1775,7 +1787,6 @@ class MainActivity : AppCompatActivity() {
                     openPlayer(a.movieUrl(item.id, item.ext), "vod:${item.id}", item.name)
                 }
             } else {
-                // ----- Série -----
                 playBtn.text = "Chargement..."
                 playBtn.alpha = 0.5f
 
@@ -1966,7 +1977,6 @@ class MainActivity : AppCompatActivity() {
         p.play()
     }
 
-    // Messages : courts pour l'information, longs pour les erreurs
     private fun toast(msg: String) {
         currentToast?.cancel()
         val important = msg.startsWith("Erreur") || msg.startsWith("Lecture") ||
