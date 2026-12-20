@@ -58,7 +58,10 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import coil.ImageLoader
+import coil.disk.DiskCache
 import coil.load
+import coil.memory.MemoryCache
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -67,6 +70,9 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.Dispatcher
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 
 class MainActivity : AppCompatActivity() {
 
@@ -109,6 +115,31 @@ class MainActivity : AppCompatActivity() {
     private val CAT_FAV = "__fav__"
     private val CAT_RECENT = "__recent__"
     private val RECENT_MAX = 40
+
+    // Chargeur d'images : plus de téléchargements en parallèle, cache sur le téléphone
+    private val imageLoader: ImageLoader by lazy {
+        val dispatcher = Dispatcher().apply {
+            maxRequests = 64
+            maxRequestsPerHost = 16
+        }
+        val http = OkHttpClient.Builder()
+            .dispatcher(dispatcher)
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .build()
+        ImageLoader.Builder(this)
+            .okHttpClient(http)
+            .memoryCache { MemoryCache.Builder(this).maxSizePercent(0.25).build() }
+            .diskCache {
+                DiskCache.Builder()
+                    .directory(cacheDir.resolve("posters"))
+                    .maxSizeBytes(300L * 1024 * 1024)
+                    .build()
+            }
+            .respectCacheHeaders(false)
+            .crossfade(150)
+            .build()
+    }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -664,6 +695,8 @@ class MainActivity : AppCompatActivity() {
                     textSize = if (asGrid) 12f else 15f
                     setTextColor(Color.WHITE)
                     maxLines = 2
+                    // Deux lignes réservées : toutes les affiches restent alignées
+                    minLines = if (asGrid) 2 else 1
                     ellipsize = TextUtils.TruncateAt.END
                 }
                 val sub = TextView(ctx).apply {
@@ -746,8 +779,10 @@ class MainActivity : AppCompatActivity() {
             if (icon.isNullOrBlank()) {
                 holder.img.load(ColorDrawable(CARD2))
             } else {
-                holder.img.load(icon) {
-                    crossfade(true)
+                holder.img.load(icon, imageLoader) {
+                    // Image réduite dès le décodage : plus rapide et moins de mémoire
+                    if (asGrid) size(dp(200), dp(290)) else size(dp(120), dp(120))
+                    crossfade(150)
                     placeholder(ColorDrawable(CARD2))
                     error(ColorDrawable(CARD2))
                 }
@@ -1619,7 +1654,7 @@ class MainActivity : AppCompatActivity() {
                 background = round(CARD2, 10)
                 clipToOutline = true
             }
-            if (!item.icon.isNullOrBlank()) poster.load(item.icon) { crossfade(true) }
+            if (!item.icon.isNullOrBlank()) poster.load(item.icon, imageLoader) { crossfade(150) }
             val starsView = TextView(this).apply {
                 textSize = 14f
                 gravity = Gravity.CENTER
@@ -1750,10 +1785,10 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 val bg = info.backdrop ?: info.poster ?: item.icon
-                if (!bg.isNullOrBlank()) bgImg.load(bg) { crossfade(true) }
+                if (!bg.isNullOrBlank()) bgImg.load(bg, imageLoader) { crossfade(150) }
                 val pst = info.poster
                 if (item.icon.isNullOrBlank() && !pst.isNullOrBlank()) {
-                    poster.load(pst) { crossfade(true) }
+                    poster.load(pst, imageLoader) { crossfade(150) }
                 }
 
                 val t = info.trailer
