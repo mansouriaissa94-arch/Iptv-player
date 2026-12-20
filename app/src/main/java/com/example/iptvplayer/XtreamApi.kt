@@ -16,6 +16,20 @@ data class XItem(
     val ext: String?
 )
 
+data class XInfo(
+    val name: String? = null,
+    val poster: String? = null,
+    val backdrop: String? = null,
+    val plot: String? = null,
+    val cast: String? = null,
+    val director: String? = null,
+    val genre: String? = null,
+    val release: String? = null,
+    val duration: String? = null,
+    val rating5: Float? = null,
+    val trailer: String? = null
+)
+
 class XtreamApi(server: String, user: String, pass: String) {
 
     private val user = URLEncoder.encode(user.trim(), "UTF-8")
@@ -49,8 +63,30 @@ class XtreamApi(server: String, user: String, pass: String) {
     fun vod() = items("get_vod_streams", "stream_id", "stream_icon")
     fun series() = items("get_series", "series_id", "cover")
 
+    // Détails d'un film
+    fun vodInfo(vodId: String): XInfo {
+        val json = JSONObject(get("get_vod_info", "&vod_id=$vodId"))
+        val i = json.optJSONObject("info") ?: return XInfo()
+        return infoFrom(i)
+    }
+
+    // Détails d'une série et de ses épisodes (un seul appel)
+    fun seriesDetails(seriesId: String): Pair<XInfo, List<XItem>> {
+        val json = JSONObject(get("get_series_info", "&series_id=$seriesId"))
+        val info = json.optJSONObject("info")?.let { infoFrom(it) } ?: XInfo()
+        return info to parseEpisodes(json)
+    }
+
     fun episodes(seriesId: String): List<XItem> {
         val json = JSONObject(get("get_series_info", "&series_id=$seriesId"))
+        return parseEpisodes(json)
+    }
+
+    fun liveUrl(id: String) = "$base/live/$user/$pass/$id.m3u8"
+    fun movieUrl(id: String, ext: String?) = "$base/movie/$user/$pass/$id.${ext ?: "mp4"}"
+    fun episodeUrl(id: String, ext: String?) = "$base/series/$user/$pass/$id.${ext ?: "mp4"}"
+
+    private fun parseEpisodes(json: JSONObject): List<XItem> {
         val list = mutableListOf<XItem>()
         val eps = json.optJSONObject("episodes") ?: return list
         val seasons = eps.keys().asSequence().toList()
@@ -74,10 +110,6 @@ class XtreamApi(server: String, user: String, pass: String) {
         return list
     }
 
-    fun liveUrl(id: String) = "$base/live/$user/$pass/$id.m3u8"
-    fun movieUrl(id: String, ext: String?) = "$base/movie/$user/$pass/$id.${ext ?: "mp4"}"
-    fun episodeUrl(id: String, ext: String?) = "$base/series/$user/$pass/$id.${ext ?: "mp4"}"
-
     private fun categories(action: String): List<XCategory> {
         val arr = JSONArray(get(action))
         return (0 until arr.length()).map {
@@ -99,4 +131,61 @@ class XtreamApi(server: String, user: String, pass: String) {
             )
         }
     }
+
+    // ---------- Lecture des détails ----------
+
+    private fun JSONObject.str(key: String): String? {
+        if (!has(key) || isNull(key)) return null
+        val v = optString(key, "").trim()
+        return if (v.isEmpty() || v == "null") null else v
+    }
+
+    private fun firstUrl(o: JSONObject, key: String): String? {
+        val raw = o.opt(key) ?: return null
+        if (raw is JSONArray) {
+            for (k in 0 until raw.length()) {
+                val s = raw.optString(k, "").trim()
+                if (s.isNotEmpty() && s != "null") return s
+            }
+            return null
+        }
+        val s = raw.toString().trim()
+        return if (s.isEmpty() || s == "null") null else s
+    }
+
+    private fun niceDuration(i: JSONObject): String? {
+        val secs = i.optLong("duration_secs", 0L)
+        if (secs > 0) {
+            val h = secs / 3600
+            val m = (secs % 3600) / 60
+            return if (h > 0) "${h}h ${m}m" else "${m}m"
+        }
+        val d = i.str("duration")
+        if (d != null && d != "00:00:00") return d
+        val r = i.str("episode_run_time")
+        if (r != null && r != "0") return "$r min"
+        return null
+    }
+
+    private fun rating5(i: JSONObject): Float? {
+        val r5 = i.optDouble("rating_5based", Double.NaN)
+        if (!r5.isNaN() && r5 > 0) return r5.toFloat().coerceIn(0f, 5f)
+        val r10 = i.optDouble("rating", Double.NaN)
+        if (!r10.isNaN() && r10 > 0) return (r10 / 2).toFloat().coerceIn(0f, 5f)
+        return null
+    }
+
+    private fun infoFrom(i: JSONObject) = XInfo(
+        name = i.str("name") ?: i.str("o_name"),
+        poster = i.str("movie_image") ?: i.str("cover") ?: i.str("cover_big"),
+        backdrop = firstUrl(i, "backdrop_path"),
+        plot = i.str("plot") ?: i.str("description"),
+        cast = i.str("cast") ?: i.str("actors"),
+        director = i.str("director"),
+        genre = i.str("genre"),
+        release = i.str("releasedate") ?: i.str("releaseDate") ?: i.str("release_date"),
+        duration = niceDuration(i),
+        rating5 = rating5(i),
+        trailer = i.str("youtube_trailer")
+    )
 }
