@@ -80,6 +80,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
+import org.json.JSONArray
+import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 class MainActivity : AppCompatActivity() {
@@ -359,6 +361,15 @@ class MainActivity : AppCompatActivity() {
                     rf.set(4f, 14f, 20f, 30f)
                     c.drawArc(rf, 180f, 180f, false, p)
                 }
+                "users" -> {
+                    stroke(1.9f)
+                    c.drawCircle(9f, 8f, 3.6f, p)
+                    rf.set(3f, 14f, 15f, 28f)
+                    c.drawArc(rf, 180f, 180f, false, p)
+                    c.drawCircle(17.5f, 9f, 2.8f, p)
+                    rf.set(14f, 14.5f, 23f, 25f)
+                    c.drawArc(rf, 180f, 180f, false, p)
+                }
                 "exit" -> {
                     stroke(1.9f)
                     path.reset()
@@ -619,6 +630,7 @@ class MainActivity : AppCompatActivity() {
     private fun buildRail(
         current: String,
         onFavorites: () -> Unit,
+        onAccounts: () -> Unit,
         go: (String) -> Unit
     ): LinearLayout {
         val rail = LinearLayout(this)
@@ -637,6 +649,7 @@ class MainActivity : AppCompatActivity() {
         add(railButton("clapper", current == "vod") { if (current != "vod") go("vod") })
         add(railButton("reel", current == "series") { if (current != "series") go("series") })
         add(railButton("user", false) { onFavorites() })
+        add(railButton("users", false) { onAccounts() })
         add(railButton("exit", false) { showLogin(false) })
         return rail
     }
@@ -1166,9 +1179,198 @@ class MainActivity : AppCompatActivity() {
         setScreen(root)
         root.animate().alpha(1f).setDuration(400).start()
 
-        if (auto && savedServer.isNotEmpty() && savedUser.isNotEmpty() && savedPass.isNotEmpty()) {
-            connect(savedName, savedServer, savedUser, savedPass)
+        if (auto) {
+            if (savedServer.isNotEmpty() && savedUser.isNotEmpty() && savedPass.isNotEmpty()) {
+                connect(savedName, savedServer, savedUser, savedPass)
+            } else {
+                val accs = loadAccounts()
+                val acc = accs.firstOrNull { it.key == currentAccountKey() } ?: accs.firstOrNull()
+                if (acc != null) connect(acc.name, acc.server, acc.user, acc.pass)
+            }
         }
+    }
+
+    // ---------- Gestion des comptes ----------
+
+    private data class Account(
+        val name: String,
+        val server: String,
+        val user: String,
+        val pass: String
+    ) {
+        val key: String get() = "$user@$server"
+    }
+
+    private fun loadAccounts(): List<Account> {
+        val raw = getSharedPreferences("accounts", Context.MODE_PRIVATE)
+            .getString("list", null)
+        if (!raw.isNullOrEmpty()) {
+            return try {
+                val arr = JSONArray(raw)
+                (0 until arr.length()).mapNotNull { i ->
+                    val o = arr.getJSONObject(i)
+                    val a = Account(
+                        o.optString("name"), o.optString("server"),
+                        o.optString("user"), o.optString("pass")
+                    )
+                    if (a.user.isEmpty() || a.server.isEmpty()) null else a
+                }
+            } catch (e: Exception) {
+                emptyList()
+            }
+        }
+        // Migration depuis l'ancien stockage mono-compte
+        val p = getSharedPreferences("xtream", Context.MODE_PRIVATE)
+        val user = p.getString("user", "") ?: ""
+        val server = p.getString("server", "") ?: ""
+        val pass = p.getString("pass", "") ?: ""
+        if (user.isEmpty() || server.isEmpty() || pass.isEmpty()) return emptyList()
+        val a = Account(p.getString("name", "") ?: "", server, user, pass)
+        saveAccounts(listOf(a))
+        return listOf(a)
+    }
+
+    private fun saveAccounts(list: List<Account>) {
+        val arr = JSONArray()
+        list.forEach { a ->
+            arr.put(
+                JSONObject()
+                    .put("name", a.name)
+                    .put("server", a.server)
+                    .put("user", a.user)
+                    .put("pass", a.pass)
+            )
+        }
+        getSharedPreferences("accounts", Context.MODE_PRIVATE).edit()
+            .putString("list", arr.toString()).apply()
+    }
+
+    private fun currentAccountKey(): String? =
+        getSharedPreferences("accounts", Context.MODE_PRIVATE).getString("current", null)
+
+    private fun setCurrentAccountKey(key: String?) {
+        val e = getSharedPreferences("accounts", Context.MODE_PRIVATE).edit()
+        if (key == null) e.remove("current") else e.putString("current", key)
+        e.apply()
+    }
+
+    private fun showAccounts(onDone: () -> Unit) {
+        stopPlayback()
+        val accounts = loadAccounts()
+        val currentKey = currentAccountKey()
+
+        val backBtn = circleIcon("back", 8)
+        backBtn.tvFocus(20)
+        backBtn.setOnClickListener { onDone() }
+        val title = TextView(this).apply {
+            text = "Comptes"
+            textSize = 22f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(10), dp(14), dp(6))
+            addView(backBtn, lp(dp(40), dp(40), 0f, 0))
+            addView(title, lp(0, WRAP, 1f, 0).apply { leftMargin = dp(14) })
+        }
+
+        val listCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        fun removeAccount(acc: Account) {
+            val remaining = loadAccounts().filter { it.key != acc.key }
+            saveAccounts(remaining)
+            if (currentAccountKey() == acc.key) {
+                getSharedPreferences("xtream", Context.MODE_PRIVATE).edit().clear().apply()
+                setCurrentAccountKey(null)
+                if (remaining.isEmpty()) {
+                    showLogin(false)
+                } else {
+                    val next = remaining.first()
+                    connect(next.name, next.server, next.user, next.pass)
+                }
+            } else {
+                showAccounts(onDone)
+            }
+        }
+
+        accounts.forEach { acc ->
+            val isCurrent = acc.key == currentKey
+            val nameT = TextView(this).apply {
+                text = acc.name.ifEmpty { acc.user }
+                textSize = 16f
+                setTextColor(Color.WHITE)
+                typeface = Typeface.DEFAULT_BOLD
+            }
+            val subT = TextView(this).apply {
+                text = "${acc.user} @ ${acc.server}"
+                textSize = 12f
+                setTextColor(if (isCurrent) CYAN else GRAY)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            }
+            val texts = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(nameT)
+                addView(subT)
+            }
+            val removeBtn = TextView(this).apply {
+                text = "✕"
+                textSize = 18f
+                setTextColor(GRAY)
+                setPadding(dp(12), dp(6), dp(12), dp(6))
+                setOnClickListener { removeAccount(acc) }
+            }.tvFocus(10)
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = if (isCurrent) {
+                    round(Color.parseColor("#33FFFFFF"), 10)
+                } else {
+                    round(CARD, 10)
+                }
+                setPadding(dp(14), dp(10), dp(8), dp(10))
+                addView(texts, lp(0, WRAP, 1f, 0))
+                if (isCurrent) {
+                    addView(
+                        label("✓ Actif", 13f, CYAN),
+                        lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(8) }
+                    )
+                }
+                addView(removeBtn)
+                setOnClickListener {
+                    if (!isCurrent) connect(acc.name, acc.server, acc.user, acc.pass)
+                }
+            }.tvFocus(10)
+            listCol.addView(row, lp(MATCH, WRAP, 0f, 0).apply { bottomMargin = dp(8) })
+        }
+
+        if (accounts.isEmpty()) {
+            listCol.addView(
+                label("Aucun compte enregistré", 14f, GRAY),
+                lp(MATCH, WRAP, 0f, 0).apply { bottomMargin = dp(12) }
+            )
+        }
+
+        val addBtn = button("+ Ajouter un compte")
+        addBtn.setOnClickListener { showLogin(false) }
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            if (tvMode) descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
+            addView(listCol, ViewGroup.LayoutParams(MATCH, WRAP))
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(topBar, lp(MATCH, WRAP, 0f, 0))
+            addView(scroll, lp(MATCH, 0, 1f, 0))
+            addView(
+                addBtn,
+                lp(MATCH, WRAP, 0f, 0).apply { setMargins(dp(18), dp(8), dp(18), dp(18)) }
+            )
+        }
+        setScreen(content)
+        onBack = { onDone() }
     }
 
     private fun connect(name: String, server: String, user: String, pass: String) {
@@ -1188,6 +1390,12 @@ class MainActivity : AppCompatActivity() {
                         .putString("user", user.trim())
                         .putString("pass", pass.trim())
                         .apply()
+                    val acc = Account(name.trim(), server.trim(), user.trim(), pass.trim())
+                    val accounts = loadAccounts().toMutableList()
+                    val idx = accounts.indexOfFirst { it.key == acc.key }
+                    if (idx >= 0) accounts[idx] = acc else accounts.add(acc)
+                    saveAccounts(accounts)
+                    setCurrentAccountKey(acc.key)
                     api = a
                     cacheLiveCats = null
                     cacheVodCats = null
@@ -1405,7 +1613,12 @@ class MainActivity : AppCompatActivity() {
             toast(if (n.isEmpty()) "Vos favoris" else "Bonjour $n : vos favoris")
         }
 
-        val rail = buildRail(mode, { showFavorites() }, { showSection(it) })
+        val rail = buildRail(
+            mode,
+            { showFavorites() },
+            { showAccounts { showSection(mode) } },
+            { showSection(it) }
+        )
 
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
