@@ -464,6 +464,24 @@ class MainActivity : AppCompatActivity() {
                     tp.textSize = 5.6f
                     c.drawText(if (fwd) "+10s" else "-10s", 12f, 15.4f, tp)
                 }
+                "prev", "next" -> {
+                    val next = kind == "next"
+                    fill()
+                    path.reset()
+                    if (next) {
+                        path.moveTo(5f, 5f)
+                        path.lineTo(14f, 12f)
+                        path.lineTo(5f, 19f)
+                    } else {
+                        path.moveTo(19f, 5f)
+                        path.lineTo(10f, 12f)
+                        path.lineTo(19f, 19f)
+                    }
+                    path.close()
+                    c.drawPath(path, p)
+                    if (next) rf.set(16f, 5f, 19f, 19f) else rf.set(5f, 5f, 8f, 19f)
+                    c.drawRoundRect(rf, 1f, 1f, p)
+                }
                 "pause" -> {
                     fill()
                     rf.set(6f, 4f, 10.4f, 20f)
@@ -1495,7 +1513,13 @@ class MainActivity : AppCompatActivity() {
         }
 
         // ---------- LECTEUR FILMS / ÉPISODES ----------
-        fun openPlayer(url: String, key: String, displayName: String) {
+        fun openPlayer(
+            url: String,
+            key: String,
+            displayName: String,
+            episodes: List<XItem>? = null,
+            seriesName: String? = null
+        ) {
             val pv = PlayerView(this).apply {
                 player = this@MainActivity.player
                 setBackgroundColor(Color.BLACK)
@@ -1511,6 +1535,7 @@ class MainActivity : AppCompatActivity() {
             var dragging = false
             var modeIndex = 0
             var speedIndex = 2
+            var epIndex = episodes?.indexOfFirst { "ep:${it.id}" == key } ?: -1
             val speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
             val modes = listOf(
                 AspectRatioFrameLayout.RESIZE_MODE_FIT to "Ajusté",
@@ -1565,17 +1590,26 @@ class MainActivity : AppCompatActivity() {
             }
 
             // --- Contrôles centraux ---
+            val epPrevBtn = icon("prev", 2)
+            val epNextBtn = icon("next", 2)
+            if (episodes == null) {
+                epPrevBtn.visibility = View.GONE
+                epNextBtn.visibility = View.GONE
+            }
             val rewindBtn = icon("replay10", 2)
             val playPauseBtn = icon("pause", 8)
             val forwardBtn = icon("forward10", 2)
             val centerControls = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
+                addView(epPrevBtn, lp(dp(54), dp(54), 0f, 0))
                 addView(rewindBtn, lp(dp(54), dp(54), 0f, 0))
                 addView(playPauseBtn, lp(dp(64), dp(64), 0f, 0).apply {
-                    leftMargin = dp(140); rightMargin = dp(140)
+                    val m = if (episodes == null) 140 else 40
+                    leftMargin = dp(m); rightMargin = dp(m)
                 })
                 addView(forwardBtn, lp(dp(54), dp(54), 0f, 0))
+                addView(epNextBtn, lp(dp(54), dp(54), 0f, 0))
             }
 
             // --- Barre de progression ---
@@ -1635,6 +1669,10 @@ class MainActivity : AppCompatActivity() {
                 rewindBtn.tvFocus(27)
                 playPauseBtn.tvFocus(32)
                 forwardBtn.tvFocus(27)
+                if (episodes != null) {
+                    epPrevBtn.tvFocus(27)
+                    epNextBtn.tvFocus(27)
+                }
                 progressBar.tvFocus(8)
                 progressBar.keyProgressIncrement = 5
                 aspectBtn.tvFocus(10)
@@ -1847,11 +1885,7 @@ class MainActivity : AppCompatActivity() {
 
             box.setOnTouchListener { _, event ->
                 if (event.action == MotionEvent.ACTION_UP) {
-                    when {
-                        locked -> showPill()
-                        visible -> hideControls()
-                        else -> showControls()
-                    }
+                    if (locked) showPill() else showControls()
                 }
                 true
             }
@@ -1921,6 +1955,32 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
+
+            fun updateEpButtons() {
+                val eps = episodes ?: return
+                val prevOk = epIndex > 0
+                val nextOk = epIndex >= 0 && epIndex < eps.lastIndex
+                epPrevBtn.isEnabled = prevOk
+                epPrevBtn.alpha = if (prevOk) 1f else 0.3f
+                epNextBtn.isEnabled = nextOk
+                epNextBtn.alpha = if (nextOk) 1f else 0.3f
+            }
+
+            fun playEpisodeAt(i: Int) {
+                val eps = episodes ?: return
+                if (i !in eps.indices) return
+                epIndex = i
+                val ep = eps[i]
+                playerTitle.text = "$seriesName - ${ep.name}"
+                addRecent("ep:${ep.id}")
+                play(a.episodeUrl(ep.id, ep.ext), "ep:${ep.id}")
+                updateEpButtons()
+                poke()
+            }
+
+            epPrevBtn.setOnClickListener { playEpisodeAt(epIndex - 1) }
+            epNextBtn.setOnClickListener { playEpisodeAt(epIndex + 1) }
+            updateEpButtons()
 
             play(url, key)
 
@@ -2160,6 +2220,7 @@ class MainActivity : AppCompatActivity() {
                 // ----- Série -----
                 playBtn.text = "Chargement..."
                 playBtn.alpha = 0.5f
+                var detailEps: List<XItem> = emptyList()
 
                 fun playEpisode(ep: XItem) {
                     returnAction = { openDetail(item) }
@@ -2167,12 +2228,15 @@ class MainActivity : AppCompatActivity() {
                     openPlayer(
                         a.episodeUrl(ep.id, ep.ext),
                         "ep:${ep.id}",
-                        "${item.name} - ${ep.name}"
+                        "${item.name} - ${ep.name}",
+                        episodes = detailEps,
+                        seriesName = item.name
                     )
                 }
 
                 fun fillEpisodes(eps: List<XItem>) {
                     epList.removeAllViews()
+                    detailEps = eps
                     if (eps.isEmpty()) {
                         playBtn.text = "Aucun épisode"
                         return
