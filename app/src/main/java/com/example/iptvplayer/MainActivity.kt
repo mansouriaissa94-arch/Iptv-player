@@ -578,15 +578,6 @@ class MainActivity : AppCompatActivity() {
             ).apply { shape = GradientDrawable.OVAL }
         }
 
-    // Rond blanc translucide (lecteur plein écran, sans couleur)
-    private fun whiteCircleIcon(kind: String, padDp: Int): IconView =
-        icon(kind, padDp).apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#40FFFFFF"))
-            }
-        }
-
     // ---------- Barre d'icônes à gauche ----------
 
     private fun railButton(kind: String, selected: Boolean, onClick: () -> Unit): View {
@@ -1522,7 +1513,7 @@ class MainActivity : AppCompatActivity() {
                 if (v == v.toInt().toFloat()) "${v.toInt()}x" else "${v}x"
 
             // --- Barre du haut (tout en blanc) ---
-            val backBtn = whiteCircleIcon("back", 8)
+            val backBtn = circleIcon("back", 8)
             val playerTitle = TextView(this).apply {
                 text = displayName
                 textSize = 17f
@@ -1533,7 +1524,7 @@ class MainActivity : AppCompatActivity() {
             }
             val castBtn = icon("cast", 9)
             val lockBtn = icon("unlock", 9)
-            val gearBtn = whiteCircleIcon("gear", 8)
+            val gearBtn = circleIcon("gear", 8)
             val topBar = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -1650,7 +1641,9 @@ class MainActivity : AppCompatActivity() {
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 intArrayOf(
                     Color.parseColor("#B3000000"),
-                    Color.parseColor("#55000000"),
+                    Color.TRANSPARENT,
+                    Color.TRANSPARENT,
+                    Color.TRANSPARENT,
                     Color.parseColor("#B3000000")
                 )
             )
@@ -1695,7 +1688,7 @@ class MainActivity : AppCompatActivity() {
             fun poke() {
                 hideJob?.cancel()
                 hideJob = scope.launch {
-                    delay(4000)
+                    delay(3000)
                     visible = false
                     overlay.animate().cancel()
                     overlay.animate().alpha(0f).setDuration(250)
@@ -1848,11 +1841,7 @@ class MainActivity : AppCompatActivity() {
 
             box.setOnTouchListener { _, event ->
                 if (event.action == MotionEvent.ACTION_UP) {
-                    when {
-                        locked -> showPill()
-                        visible -> hideControls()
-                        else -> showControls()
-                    }
+                    if (locked) showPill() else showControls()
                 }
                 true
             }
