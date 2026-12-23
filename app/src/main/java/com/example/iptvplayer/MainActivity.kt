@@ -2340,49 +2340,56 @@ class MainActivity : AppCompatActivity() {
             "vod" -> cacheVod
             else -> cacheSeries
         }
-        if (cachedCats != null && cachedItems != null) {
-            entries = listOf(
-                CAT_FAV to "⭐ Favoris", CAT_RECENT to "🕒 Récents",
-                CAT_ALL to "Tout"
-            ) + cachedCats.map { it.id to it.name }
-            selected = 2
-            all = cachedItems
+        val baseEntries = listOf(
+            CAT_FAV to "⭐ Favoris", CAT_RECENT to "🕒 Récents",
+            CAT_ALL to "Tout"
+        )
+        if (cachedCats != null) {
+            entries = baseEntries + cachedCats.map { it.id to it.name }
             refreshCats()
+        }
+        if (cachedItems != null) {
+            all = cachedItems
             refresh()
             focusList()
-            return
         }
+        if (cachedCats != null && cachedItems != null) return
 
         toast("Chargement...")
-        scope.launch {
-            try {
-                val categories = withContext(Dispatchers.IO) {
-                    when (mode) {
-                        "live" -> a.liveCategories().also { cacheLiveCats = it }
-                        "vod" -> a.vodCategories().also { cacheVodCats = it }
-                        else -> a.seriesCategories().also { cacheSeriesCats = it }
+        if (cachedCats == null) {
+            scope.launch {
+                try {
+                    val categories = withContext(Dispatchers.IO) {
+                        when (mode) {
+                            "live" -> a.liveCategories().also { cacheLiveCats = it }
+                            "vod" -> a.vodCategories().also { cacheVodCats = it }
+                            else -> a.seriesCategories().also { cacheSeriesCats = it }
+                        }
                     }
+                    entries = baseEntries + categories.map { it.id to it.name }
+                    refreshCats()
+                } catch (e: Exception) {
+                    toast("Erreur : ${e.message}")
                 }
-                entries = listOf(
-                    CAT_FAV to "⭐ Favoris", CAT_RECENT to "🕒 Récents",
-                    CAT_ALL to "Tout"
-                ) + categories.map { it.id to it.name }
-                selected = 2
-                refreshCats()
-
-                val items = withContext(Dispatchers.IO) {
-                    when (mode) {
-                        "live" -> a.live().also { cacheLive = it }
-                        "vod" -> a.vod().also { cacheVod = it }
-                        else -> a.series().also { cacheSeries = it }
+            }
+        }
+        if (cachedItems == null) {
+            scope.launch {
+                try {
+                    val items = withContext(Dispatchers.IO) {
+                        when (mode) {
+                            "live" -> a.live().also { cacheLive = it }
+                            "vod" -> a.vod().also { cacheVod = it }
+                            else -> a.series().also { cacheSeries = it }
+                        }
                     }
+                    all = items
+                    refresh()
+                    focusList()
+                    toast("${all.size} éléments")
+                } catch (e: Exception) {
+                    toast("Erreur : ${e.message}")
                 }
-                all = items
-                refresh()
-                focusList()
-                toast("${all.size} éléments")
-            } catch (e: Exception) {
-                toast("Erreur : ${e.message}")
             }
         }
     }
