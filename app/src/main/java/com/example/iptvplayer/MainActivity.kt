@@ -46,7 +46,6 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.GridView
-import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
@@ -1235,23 +1234,13 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // ----- Recherche et catégories en haut -----
+        // ----- Recherche en haut -----
         val search = field("Rechercher...")
-        val chipsRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val chipsScroll = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            if (tvMode) descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
-            addView(chipsRow, FrameLayout.LayoutParams(WRAP, WRAP))
-        }
         val topRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(8), dp(8), dp(8), dp(4))
-            addView(search, lp(dp(170), WRAP, 0f, 0))
-            addView(chipsScroll, lp(0, WRAP, 1f, 0).apply { leftMargin = dp(10) })
+            addView(search, lp(0, WRAP, 1f, 0))
         }
 
         // ----- Liste ou grille -----
@@ -1342,47 +1331,55 @@ class MainActivity : AppCompatActivity() {
             if (!live) setBackdrop(shown.firstOrNull()?.icon)
         }
 
-        // ----- Catégories en ligne -----
-        val chipViews = mutableListOf<TextView>()
+        // ----- Menu vertical des catégories, à côté de la liste des chaînes -----
+        val catAdapter = object : BaseAdapter() {
+            override fun getCount() = entries.size
+            override fun getItem(position: Int) = entries[position]
+            override fun getItemId(position: Int) = position.toLong()
 
-        fun styleChips() {
-            chipViews.forEachIndexed { i, c ->
-                c.background = if (i == selected) gradientBg(18)
-                else outline(Color.parseColor("#99181C26"), 18)
-                c.setPadding(dp(16), dp(8), dp(16), dp(8))
-            }
-        }
-
-        fun rebuildChips() {
-            chipsRow.removeAllViews()
-            chipViews.clear()
-            entries.forEachIndexed { i, e ->
-                val chip = TextView(this).apply {
-                    text = e.second
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val t = (convertView as? TextView) ?: TextView(this@MainActivity).apply {
                     textSize = 14f
                     setTextColor(Color.WHITE)
                     maxLines = 1
-                    setOnClickListener {
-                        selected = i
-                        styleChips()
-                        refresh()
-                        if (entries[i].first == CAT_FAV && shown.isEmpty()) {
-                            toast("Aucun favori : touchez l'étoile ☆ sur un élément")
-                        }
-                        if (entries[i].first == CAT_RECENT && shown.isEmpty()) {
-                            toast("Aucun élément récent pour l'instant")
-                        }
-                    }
-                }.tvFocus(18)
-                chipViews.add(chip)
-                chipsRow.addView(chip, lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(8) })
+                    ellipsize = TextUtils.TruncateAt.END
+                    setPadding(dp(16), dp(12), dp(16), dp(12))
+                }
+                t.text = entries[position].second
+                t.background = if (position == selected) gradientBg(10)
+                else round(Color.parseColor("#66181C26"), 10)
+                return t
             }
-            styleChips()
+        }
+        val catList = ListView(this).apply {
+            divider = ColorDrawable(Color.TRANSPARENT)
+            dividerHeight = dp(4)
+            setSelector(android.R.color.transparent)
+            if (tvMode) {
+                setSelector(selectorRing())
+                setDrawSelectorOnTop(true)
+            }
+            adapter = catAdapter
+            setOnItemClickListener { _, _, pos, _ ->
+                selected = pos
+                catAdapter.notifyDataSetChanged()
+                refresh()
+                if (entries[pos].first == CAT_FAV && shown.isEmpty()) {
+                    toast("Aucun favori : touchez l'étoile ☆ sur un élément")
+                }
+                if (entries[pos].first == CAT_RECENT && shown.isEmpty()) {
+                    toast("Aucun élément récent pour l'instant")
+                }
+            }
+        }
+
+        fun refreshCats() {
+            catAdapter.notifyDataSetChanged()
         }
 
         fun showFavorites() {
             selected = 0
-            styleChips()
+            refreshCats()
             refresh()
             val n = (getSharedPreferences("xtream", Context.MODE_PRIVATE)
                 .getString("name", "") ?: "").trim()
@@ -1393,11 +1390,12 @@ class MainActivity : AppCompatActivity() {
 
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
+            addView(catList, lp(dp(190), MATCH, 0f, 2))
             if (playerBox != null) {
                 addView(itemsView, lp(0, MATCH, 4f, 2))
                 addView(playerBox, lp(0, MATCH, 5f, 4))
             } else {
-                addView(itemsView, lp(MATCH, MATCH, 0f, 4))
+                addView(itemsView, lp(0, MATCH, 1f, 4))
             }
         }
         val main = LinearLayout(this).apply {
@@ -1420,6 +1418,7 @@ class MainActivity : AppCompatActivity() {
             fullscreen = on
             rail.visibility = if (on) View.GONE else View.VISIBLE
             topRow.visibility = if (on) View.GONE else View.VISIBLE
+            catList.visibility = if (on) View.GONE else View.VISIBLE
             itemsView.visibility = if (on) View.GONE else View.VISIBLE
             fsButton.text = if (on) "✕" else "⛶"
             liveTrackBtn?.visibility = if (on) View.GONE else View.VISIBLE
@@ -2329,7 +2328,7 @@ class MainActivity : AppCompatActivity() {
         setScreen(root)
         onBack = sectionBack
         keyHandler = if (live && tvMode) liveKeys else null
-        rebuildChips()
+        refreshCats()
 
         val cachedCats = when (mode) {
             "live" -> cacheLiveCats
@@ -2348,7 +2347,7 @@ class MainActivity : AppCompatActivity() {
             ) + cachedCats.map { it.id to it.name }
             selected = 2
             all = cachedItems
-            rebuildChips()
+            refreshCats()
             refresh()
             focusList()
             return
@@ -2369,7 +2368,7 @@ class MainActivity : AppCompatActivity() {
                     CAT_ALL to "Tout"
                 ) + categories.map { it.id to it.name }
                 selected = 2
-                rebuildChips()
+                refreshCats()
 
                 val items = withContext(Dispatchers.IO) {
                     when (mode) {
