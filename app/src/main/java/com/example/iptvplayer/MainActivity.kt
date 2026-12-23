@@ -80,6 +80,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 class MainActivity : AppCompatActivity() {
@@ -601,6 +604,7 @@ class MainActivity : AppCompatActivity() {
     private fun buildRail(
         current: String,
         onFavorites: () -> Unit,
+        onHome: () -> Unit,
         go: (String) -> Unit
     ): LinearLayout {
         val rail = LinearLayout(this)
@@ -615,6 +619,7 @@ class MainActivity : AppCompatActivity() {
             params.bottomMargin = dp(6)
             rail.addView(v, params)
         }
+        add(railButton("back", false) { onHome() }.apply { contentDescription = "Accueil" })
         add(railButton("tv", current == "live") { if (current != "live") go("live") })
         add(railButton("clapper", current == "vod") { if (current != "vod") go("vod") })
         add(railButton("reel", current == "series") { if (current != "series") go("series") })
@@ -1179,13 +1184,273 @@ class MainActivity : AppCompatActivity() {
                     cacheSeries = null
                     cacheEpisodes.clear()
                     cacheInfo.clear()
-                    showSection("vod")
+                    showDashboard()
                 } else {
                     toast("Identifiants refusés ou compte expiré")
                 }
             } catch (e: Exception) {
                 toast("Erreur : ${e.message}")
             }
+        }
+    }
+
+    private fun showDashboard() {
+        stopPlayback()
+        onBack = { finish() }
+        val prefs = getSharedPreferences("xtream", Context.MODE_PRIVATE)
+        val connectedName = prefs.getString("name", "")?.trim().orEmpty()
+            .ifEmpty { prefs.getString("user", "")?.trim().orEmpty() }
+        val dateLabel = SimpleDateFormat("hh:mm aa • dd MMM yyyy", Locale.FRENCH).format(Date())
+
+        fun dashboardIcon(kind: String, description: String, action: () -> Unit): IconView =
+            icon(kind, 8).apply {
+                contentDescription = description
+                tvFocus(10)
+                setOnClickListener { action() }
+            }
+
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.nuvex_icon)
+            contentDescription = "Logo Nuvex"
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }
+        val brandText = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        brandText.addView(gradientTitle("NUVEX", 22f))
+        brandText.addView(spacedLabel("IPTV PLAYER", 9f, GRAY, 0.25f))
+        val brand = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(logo, lp(dp(46), dp(46), 0f, 0))
+            addView(brandText, lp(WRAP, WRAP, 0f, 0).apply { leftMargin = dp(10) })
+        }
+        val search = label("Rechercher...", 14f, GRAY).apply {
+            background = outline(CARD, 10)
+            setPadding(dp(14), dp(9), dp(14), dp(9))
+            isClickable = true
+            isFocusable = tvMode
+            if (tvMode) foreground = focusRing(10)
+            setOnClickListener { showSection("vod") }
+        }
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(20), dp(12), dp(20), dp(12))
+            addView(brand, lp(WRAP, WRAP, 0f, 0))
+            if (resources.displayMetrics.widthPixels / resources.displayMetrics.density >= 900) {
+                addView(label(dateLabel, 12f, GRAY), lp(WRAP, WRAP, 0f, 0).apply {
+                    leftMargin = dp(18)
+                })
+            }
+            addView(search, lp(dp(160), WRAP, 1f, 0).apply {
+                leftMargin = dp(20)
+                rightMargin = dp(20)
+            })
+            addView(
+                dashboardIcon("tv", "TV en direct") { showSection("live") },
+                lp(dp(42), dp(42), 0f, 0)
+            )
+            addView(
+                dashboardIcon("cast", "Diffuser sur un écran") { openCast() },
+                lp(dp(42), dp(42), 0f, 0).apply { leftMargin = dp(6) }
+            )
+            addView(
+                dashboardIcon("gear", "Changer le mode mobile ou TV") {
+                    val mode = if (tvMode) "mobile" else "tv"
+                    getSharedPreferences("ui", Context.MODE_PRIVATE).edit()
+                        .putString("mode", mode).apply()
+                    loadUiMode()
+                    showDashboard()
+                },
+                lp(dp(42), dp(42), 0f, 0).apply { leftMargin = dp(6) }
+            )
+            addView(
+                dashboardIcon("exit", "Déconnexion") { showLogin(false) },
+                lp(dp(42), dp(42), 0f, 0).apply { leftMargin = dp(6) }
+            )
+        }
+
+        fun mainCard(
+            title: String,
+            subtitle: String,
+            kind: String,
+            colors: IntArray,
+            action: () -> Unit
+        ): LinearLayout {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, colors).apply {
+                    cornerRadius = dp(14).toFloat()
+                }
+                setPadding(dp(16), dp(18), dp(16), dp(12))
+                isClickable = true
+                isFocusable = tvMode
+                contentDescription = title
+                if (tvMode) foreground = focusRing(14)
+                setOnClickListener { action() }
+            }
+            val center = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+            }
+            center.addView(
+                icon(kind, 12).apply { tint = Color.WHITE },
+                lp(dp(62), dp(62), 0f, 0)
+            )
+            center.addView(
+                label(title, 20f).apply {
+                    typeface = Typeface.DEFAULT_BOLD
+                    gravity = Gravity.CENTER
+                    setPadding(0, dp(12), 0, 0)
+                },
+                lp(WRAP, WRAP, 0f, 0)
+            )
+            card.addView(center, lp(MATCH, 0, 1f, 0))
+            val refresh = TextView(this).apply {
+                text = "↻"
+                textSize = 22f
+                setTextColor(BG)
+                background = round(Color.WHITE, 8)
+                gravity = Gravity.CENTER
+                contentDescription = "Ouvrir $title"
+                isClickable = true
+                isFocusable = tvMode
+                if (tvMode) foreground = focusRing(8)
+                setOnClickListener { action() }
+            }
+            val footer = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            footer.addView(
+                label(subtitle, 11f, Color.parseColor("#E5E7EB")).apply {
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                },
+                lp(0, WRAP, 1f, 0).apply { rightMargin = dp(8) }
+            )
+            footer.addView(refresh, lp(dp(36), dp(36), 0f, 0))
+            card.addView(footer, lp(MATCH, WRAP, 0f, 0))
+            return card
+        }
+
+        fun shortcutCard(title: String, kind: String, action: () -> Unit): LinearLayout {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.LEFT_RIGHT,
+                    intArrayOf(Color.parseColor("#4ADE80"), Color.parseColor("#22C55E"))
+                ).apply { cornerRadius = dp(12).toFloat() }
+                setPadding(dp(16), dp(14), dp(16), dp(14))
+                isClickable = true
+                isFocusable = tvMode
+                contentDescription = title
+                if (tvMode) foreground = focusRing(12)
+                setOnClickListener { action() }
+            }
+            card.addView(
+                icon(kind, 8).apply { tint = Color.WHITE },
+                lp(dp(34), dp(34), 0f, 0)
+            )
+            card.addView(
+                label(title, 13f).apply {
+                    typeface = Typeface.DEFAULT_BOLD
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                },
+                lp(0, WRAP, 1f, 0).apply { leftMargin = dp(12) }
+            )
+            return card
+        }
+
+        val cardsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        cardsRow.addView(
+            mainCard(
+                "TV EN DIRECT",
+                "Accéder aux chaînes",
+                "tv",
+                intArrayOf(Color.parseColor("#35D6A4"), Color.parseColor("#3D8BFD"))
+            ) { showSection("live") },
+            lp(0, dp(190), 1f, 0).apply { rightMargin = dp(14) }
+        )
+        cardsRow.addView(
+            mainCard(
+                "FILMS",
+                "Accéder au catalogue",
+                "play",
+                intArrayOf(Color.parseColor("#F43F5E"), Color.parseColor("#F59E0B"))
+            ) { showSection("vod") },
+            lp(0, dp(190), 1f, 0).apply { rightMargin = dp(14) }
+        )
+        cardsRow.addView(
+            mainCard(
+                "SÉRIES",
+                "Saisons et épisodes",
+                "clapper",
+                intArrayOf(Color.parseColor("#A855F7"), Color.parseColor("#3B82F6"))
+            ) { showSection("series") },
+            lp(0, dp(190), 1f, 0)
+        )
+
+        val shortcutsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        shortcutsRow.addView(
+            shortcutCard("LIVE AVEC EPG", "reel") { showSection("live") },
+            lp(0, dp(76), 1f, 0).apply { rightMargin = dp(14) }
+        )
+        shortcutsRow.addView(
+            shortcutCard("MULTI-ECRANS", "aspect") {
+                toast("La multi-écrans dépend de votre fournisseur IPTV")
+            },
+            lp(0, dp(76), 1f, 0).apply { rightMargin = dp(14) }
+        )
+        shortcutsRow.addView(
+            shortcutCard("RATTRAPER", "replay10") { showSection("vod") },
+            lp(0, dp(76), 1f, 0)
+        )
+
+        val footer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(22), 0, 0)
+        }
+        footer.addView(
+            label("Nuvex IPTV Player", 12f, GRAY),
+            lp(0, WRAP, 1f, 0)
+        )
+        footer.addView(
+            label("Connecté : ${connectedName.ifEmpty { "utilisateur" }}", 12f, GRAY),
+            lp(WRAP, WRAP, 0f, 0)
+        )
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(20), dp(24), dp(20))
+            addView(cardsRow, lp(MATCH, WRAP, 0f, 0))
+            addView(shortcutsRow, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(16) })
+            addView(footer, lp(MATCH, WRAP, 0f, 0))
+        }
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(content, FrameLayout.LayoutParams(MATCH, WRAP))
+        }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(BG)
+            addView(topBar, lp(MATCH, WRAP, 0f, 0))
+            addView(scroll, lp(MATCH, 0, 1f, 0))
+        }
+        setScreen(root, BG)
+        if (tvMode) {
+            val firstCard = cardsRow.getChildAt(0)
+            firstCard?.post { firstCard.requestFocus() }
         }
     }
 
@@ -1209,7 +1474,6 @@ class MainActivity : AppCompatActivity() {
         var pillJob: Job? = null
         var detailJob: Job? = null
         var returnAction: (() -> Unit)? = null
-        var lastBack = 0L
         var bgUrl: String? = null
         var liveId: String? = null
         var liveIndex = -1
@@ -1389,7 +1653,7 @@ class MainActivity : AppCompatActivity() {
             toast(if (n.isEmpty()) "Vos favoris" else "Bonjour $n : vos favoris")
         }
 
-        val rail = buildRail(mode, { showFavorites() }, { showSection(it) })
+        val rail = buildRail(mode, { showFavorites() }, { showDashboard() }, { showSection(it) })
 
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1429,13 +1693,7 @@ class MainActivity : AppCompatActivity() {
             if (fullscreen) {
                 setFullscreen(false)
             } else {
-                val now = System.currentTimeMillis()
-                if (now - lastBack < 2000) {
-                    finish()
-                } else {
-                    lastBack = now
-                    toast("Appuyez encore pour quitter")
-                }
+                showDashboard()
             }
         }
 
