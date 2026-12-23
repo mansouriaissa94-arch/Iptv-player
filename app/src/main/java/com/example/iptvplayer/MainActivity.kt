@@ -46,6 +46,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.GridView
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
@@ -2131,6 +2132,13 @@ class MainActivity : AppCompatActivity() {
                 visibility = View.GONE
             }
             val epList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val seasonRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            val seasonScroll = HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                if (tvMode) descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
+                addView(seasonRow, FrameLayout.LayoutParams(WRAP, WRAP))
+                visibility = View.GONE
+            }
 
             val dContent = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -2141,6 +2149,7 @@ class MainActivity : AppCompatActivity() {
                     addView(epHeader, lp(MATCH, WRAP, 0f, 0).apply {
                         topMargin = dp(18); bottomMargin = dp(8)
                     })
+                    addView(seasonScroll, lp(MATCH, WRAP, 0f, 0).apply { bottomMargin = dp(8) })
                     addView(epList, lp(MATCH, WRAP, 0f, 0))
                 }
             }
@@ -2221,6 +2230,7 @@ class MainActivity : AppCompatActivity() {
                 playBtn.text = "Chargement..."
                 playBtn.alpha = 0.5f
                 var detailEps: List<XItem> = emptyList()
+                var selectedSeason: Int? = null
 
                 fun playEpisode(ep: XItem) {
                     returnAction = { openDetail(item) }
@@ -2241,14 +2251,54 @@ class MainActivity : AppCompatActivity() {
                         playBtn.text = "Aucun épisode"
                         return
                     }
-                    epHeader.text = "Épisodes (${eps.size})"
-                    epHeader.visibility = View.VISIBLE
                     val resumeEp = eps.firstOrNull { resumePos("ep:${it.id}") > 10000 }
-                    val startEp = resumeEp ?: eps.first()
+                    val seasons = eps.mapNotNull { it.season }.distinct().sorted()
+                    if (seasons.isEmpty()) {
+                        seasonScroll.visibility = View.GONE
+                        selectedSeason = null
+                    } else {
+                        val current = selectedSeason
+                        if (current == null || current !in seasons) {
+                            selectedSeason = resumeEp?.season ?: seasons.first()
+                        }
+                        seasonRow.removeAllViews()
+                        seasons.forEach { s ->
+                            val chip = TextView(this).apply {
+                                text = "Saison $s"
+                                textSize = 14f
+                                setTextColor(Color.WHITE)
+                                maxLines = 1
+                                background = if (s == selectedSeason) gradientBg(18)
+                                else outline(Color.parseColor("#99181C26"), 18)
+                                setPadding(dp(16), dp(8), dp(16), dp(8))
+                                setOnClickListener {
+                                    selectedSeason = s
+                                    fillEpisodes(detailEps)
+                                }
+                            }.tvFocus(18)
+                            seasonRow.addView(
+                                chip,
+                                lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(8) }
+                            )
+                        }
+                        seasonScroll.visibility = View.VISIBLE
+                    }
+                    val shown = if (selectedSeason != null) {
+                        eps.filter { it.season == selectedSeason }
+                    } else eps
+                    epHeader.text = if (selectedSeason != null) {
+                        "Saison $selectedSeason (${shown.size} épisodes)"
+                    } else {
+                        "Épisodes (${eps.size})"
+                    }
+                    epHeader.visibility = View.VISIBLE
+                    val startEp =
+                        shown.firstOrNull { resumePos("ep:${it.id}") > 10000 } ?: shown.first()
                     playBtn.alpha = 1f
-                    playBtn.text = if (resumeEp != null) "▶  Reprendre" else "▶  Lire"
+                    playBtn.text =
+                        if (resumePos("ep:${startEp.id}") > 10000) "▶  Reprendre" else "▶  Lire"
                     playBtn.setOnClickListener { playEpisode(startEp) }
-                    for (ep in eps) {
+                    for (ep in shown) {
                         val nameT = TextView(this).apply {
                             text = ep.name
                             textSize = 15f

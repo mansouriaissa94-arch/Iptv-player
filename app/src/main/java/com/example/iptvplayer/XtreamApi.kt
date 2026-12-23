@@ -13,7 +13,8 @@ data class XItem(
     val name: String,
     val icon: String?,
     val categoryId: String?,
-    val ext: String?
+    val ext: String?,
+    val season: Int? = null
 )
 
 data class XInfo(
@@ -102,7 +103,8 @@ class XtreamApi(server: String, user: String, pass: String) {
                         name = "S$season - $title",
                         icon = e.optJSONObject("info")?.optString("movie_image"),
                         categoryId = null,
-                        ext = e.optString("container_extension", "mp4")
+                        ext = e.optString("container_extension", "mp4"),
+                        season = season.toIntOrNull()
                     )
                 )
             }
