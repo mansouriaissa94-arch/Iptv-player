@@ -1945,6 +1945,42 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val exportPicker = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        try {
+            val json = BackupManager.export(this)
+            val out = contentResolver.openOutputStream(uri)
+                ?: throw Exception("Impossible d'écrire le fichier")
+            out.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+            toast("Sauvegarde exportée")
+        } catch (e: Exception) {
+            toast("Erreur : ${e.message ?: "export impossible"}")
+        }
+    }
+
+    private val importPicker = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        try {
+            val json = contentResolver.openInputStream(uri)?.bufferedReader()?.use {
+                it.readText()
+            } ?: throw Exception("Fichier illisible")
+            BackupManager.import(this, json)
+            toast("Sauvegarde importée")
+            val theme = getSharedPreferences("theme", Context.MODE_PRIVATE)
+                .getString("name", "nuvex") ?: "nuvex"
+            applyTheme(theme)
+            val accs = loadAccounts()
+            val current = accs.firstOrNull { it.key == currentAccountKey() } ?: accs.firstOrNull()
+            if (current != null) connectAccount(current) else showLogin(false)
+        } catch (e: Exception) {
+            toast("Erreur : ${e.message ?: "import impossible"}")
+        }
+    }
+
     // ---------- Section : TV, Films, Séries ----------
 
     private fun applyTheme(name: String) {
@@ -2028,6 +2064,16 @@ class MainActivity : AppCompatActivity() {
                 )
             }
         }
+        val exportBtn = button("Exporter une sauvegarde")
+        exportBtn.setOnClickListener {
+            dialog?.dismiss()
+            exportPicker.launch("nuvex-sauvegarde.json")
+        }
+        val importBtn = button("Importer une sauvegarde")
+        importBtn.setOnClickListener {
+            dialog?.dismiss()
+            importPicker.launch(arrayOf("*/*"))
+        }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(16), dp(20), dp(16))
@@ -2037,10 +2083,20 @@ class MainActivity : AppCompatActivity() {
             )
             addView(themeRow, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(8) })
             addView(dataCheck, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(16) })
+            addView(exportBtn, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(16) })
+            addView(importBtn, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(8) })
+            addView(
+                label(
+                    "Sauvegarde : comptes, profils, favoris et historique. " +
+                        "Les playlists M3U sont à réimporter. L'import remplace les données actuelles.",
+                    12f, GRAY
+                ),
+                lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(8) }
+            )
         }
         val d = AlertDialog.Builder(this)
             .setTitle("Réglages")
-            .setView(box)
+            .setView(ScrollView(this).apply { addView(box) })
             .setNegativeButton("Fermer", null)
             .create()
         dialog = d
