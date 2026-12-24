@@ -2099,7 +2099,11 @@ class MainActivity : AppCompatActivity() {
 
             box.setOnTouchListener { _, event ->
                 if (event.action == MotionEvent.ACTION_UP) {
-                    if (locked) showPill() else showControls()
+                    when {
+                        locked -> showPill()
+                        visible -> hideControls()
+                        else -> showControls()
+                    }
                 }
                 true
             }
