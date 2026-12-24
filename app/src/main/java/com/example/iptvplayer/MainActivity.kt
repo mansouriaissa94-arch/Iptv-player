@@ -105,6 +105,7 @@ class MainActivity : AppCompatActivity() {
     private val scope: CoroutineScope = MainScope()
     private var player: ExoPlayer? = null
     private var api: XtreamApi? = null
+    private var currentSectionMode = "vod"
     private var onBack: (() -> Unit)? = null
     private var currentKey: String? = null
     private var splashJob: Job? = null
@@ -127,14 +128,14 @@ class MainActivity : AppCompatActivity() {
     private val cacheEpg = mutableMapOf<String, List<XProgram>>()
     private val cacheInfo = mutableMapOf<String, XInfo>()
 
-    private val BG = Color.parseColor("#0B0D12")
-    private val CARD = Color.parseColor("#181C26")
-    private val CARD2 = Color.parseColor("#252B3B")
-    private val LINE = Color.parseColor("#2C3347")
-    private val ACCENT = Color.parseColor("#7C4DFF")
-    private val CYAN = Color.parseColor("#00E5FF")
-    private val CYAN_D = Color.parseColor("#0097D6")
-    private val GRAY = Color.parseColor("#9AA0B4")
+    private var BG = Color.parseColor("#0B0D12")
+    private var CARD = Color.parseColor("#181C26")
+    private var CARD2 = Color.parseColor("#252B3B")
+    private var LINE = Color.parseColor("#2C3347")
+    private var ACCENT = Color.parseColor("#7C4DFF")
+    private var CYAN = Color.parseColor("#00E5FF")
+    private var CYAN_D = Color.parseColor("#0097D6")
+    private var GRAY = Color.parseColor("#9AA0B4")
     private val GOLD = Color.parseColor("#FFC107")
     private val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
     private val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
@@ -661,6 +662,7 @@ class MainActivity : AppCompatActivity() {
         add(railButton("clapper", current == "vod") { if (current != "vod") go("vod") })
         add(railButton("reel", current == "series") { if (current != "series") go("series") })
         add(railButton("users", false) { onAccounts() })
+        add(railButton("gear", false) { showThemeDialog() })
         add(railButton("exit", false) { showLogin(false) })
         return rail
     }
@@ -1101,6 +1103,10 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setupEdgeToEdge()
         loadUiMode()
+        applyTheme(
+            getSharedPreferences("theme", Context.MODE_PRIVATE)
+                .getString("name", "nuvex") ?: "nuvex"
+        )
         val exo = ExoPlayer.Builder(this).build()
         exo.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
@@ -1551,8 +1557,59 @@ class MainActivity : AppCompatActivity() {
 
     // ---------- Section : TV, Films, Séries ----------
 
+    private fun applyTheme(name: String) {
+        when (name) {
+            "ocean" -> {
+                BG = Color.parseColor("#0A1420"); CARD = Color.parseColor("#12233A")
+                CARD2 = Color.parseColor("#1B3350"); LINE = Color.parseColor("#24466B")
+                ACCENT = Color.parseColor("#2196F3"); CYAN = Color.parseColor("#4FC3F7")
+                CYAN_D = Color.parseColor("#1E88E5"); GRAY = Color.parseColor("#90A4AE")
+            }
+            "sunset" -> {
+                BG = Color.parseColor("#1A0F14"); CARD = Color.parseColor("#2A1A22")
+                CARD2 = Color.parseColor("#3A2530"); LINE = Color.parseColor("#4A2F3D")
+                ACCENT = Color.parseColor("#FF5722"); CYAN = Color.parseColor("#FFB74D")
+                CYAN_D = Color.parseColor("#F57C00"); GRAY = Color.parseColor("#B0A0A8")
+            }
+            "forest" -> {
+                BG = Color.parseColor("#0A1510"); CARD = Color.parseColor("#12241A")
+                CARD2 = Color.parseColor("#1B3326"); LINE = Color.parseColor("#24503A")
+                ACCENT = Color.parseColor("#43A047"); CYAN = Color.parseColor("#69F0AE")
+                CYAN_D = Color.parseColor("#2E7D32"); GRAY = Color.parseColor("#A5B8AC")
+            }
+            else -> {
+                BG = Color.parseColor("#0B0D12"); CARD = Color.parseColor("#181C26")
+                CARD2 = Color.parseColor("#252B3B"); LINE = Color.parseColor("#2C3347")
+                ACCENT = Color.parseColor("#7C4DFF"); CYAN = Color.parseColor("#00E5FF")
+                CYAN_D = Color.parseColor("#0097D6"); GRAY = Color.parseColor("#9AA0B4")
+            }
+        }
+    }
+
+    private fun showThemeDialog() {
+        val names = arrayOf("Nuvex (défaut)", "Océan", "Coucher de soleil", "Forêt")
+        val values = arrayOf("nuvex", "ocean", "sunset", "forest")
+        val current = getSharedPreferences("theme", Context.MODE_PRIVATE)
+            .getString("name", "nuvex") ?: "nuvex"
+        val checked = values.indexOf(current).coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle("Thème de couleurs")
+            .setSingleChoiceItems(names, checked) { dialog, which ->
+                val v = values[which]
+                getSharedPreferences("theme", Context.MODE_PRIVATE).edit()
+                    .putString("name", v).apply()
+                applyTheme(v)
+                dialog.dismiss()
+                showSection(currentSectionMode)
+                toast("Thème : ${names[which]}")
+            }
+            .setNegativeButton("Annuler", null)
+            .show()
+    }
+
     private fun showSection(mode: String) {
         val a = api ?: return
+        currentSectionMode = mode
         stopPlayback()
         val live = mode == "live"
 
