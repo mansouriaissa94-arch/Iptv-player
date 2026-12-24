@@ -23,12 +23,20 @@ class NuvexWidgetProvider : AppWidgetProvider() {
 
     private fun buildViews(context: Context): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_nuvex)
+        val prefix = Profiles.favPrefix(Profiles.current(context))
         val favs = context.getSharedPreferences("fav", Context.MODE_PRIVATE)
             .getStringSet("set", null) ?: emptySet()
         val names = context.getSharedPreferences("favnames", Context.MODE_PRIVATE)
-        val liveFavs = favs.filter { it.startsWith("live:") }.mapNotNull { key ->
+        val liveFavs = favs.mapNotNull { key ->
+            if (prefix.isEmpty()) {
+                if (key.contains('|')) return@mapNotNull null
+            } else if (!key.startsWith(prefix)) {
+                return@mapNotNull null
+            }
+            val raw = Profiles.stripFavPrefix(key)
+            if (!raw.startsWith("live:")) return@mapNotNull null
             val name = names.getString(key, null) ?: return@mapNotNull null
-            key.removePrefix("live:") to name
+            raw.removePrefix("live:") to name
         }.take(4)
         val slots = intArrayOf(R.id.slot1, R.id.slot2, R.id.slot3, R.id.slot4)
         for (i in 0..3) {
