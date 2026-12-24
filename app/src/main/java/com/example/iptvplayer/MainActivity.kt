@@ -1598,24 +1598,29 @@ class MainActivity : AppCompatActivity() {
                 lp(MATCH, WRAP, 0f, 0)
             )
             epgJob = scope.launch {
-                var programs = try {
-                    withContext(Dispatchers.IO) { a.shortEpg(item.id) }
+                var programs = emptyList<XProgram>()
+                var internetError: Exception? = null
+                try {
+                    programs = withContext(Dispatchers.IO) {
+                        InternetEpg.load(item.name, all.map { it.name })
+                    }
                 } catch (e: Exception) {
-                    emptyList()
+                    internetError = e
                 }
                 if (programs.isEmpty()) {
-                    try {
-                        programs = withContext(Dispatchers.IO) {
-                            InternetEpg.load(item.name, all.map { it.name })
-                        }
+                    programs = try {
+                        withContext(Dispatchers.IO) { a.shortEpg(item.id) }
                     } catch (e: Exception) {
-                        epgList.removeAllViews()
-                        epgList.addView(
-                            label("Guide internet inaccessible (${e.javaClass.simpleName})", 13f, GRAY),
-                            lp(MATCH, WRAP, 0f, 0)
-                        )
-                        return@launch
+                        emptyList()
                     }
+                }
+                if (programs.isEmpty() && internetError != null) {
+                    epgList.removeAllViews()
+                    epgList.addView(
+                        label("Guide internet inaccessible (${internetError.javaClass.simpleName})", 13f, GRAY),
+                        lp(MATCH, WRAP, 0f, 0)
+                    )
+                    return@launch
                 }
                 cacheEpg[item.id] = programs
                 showEpg(programs)
