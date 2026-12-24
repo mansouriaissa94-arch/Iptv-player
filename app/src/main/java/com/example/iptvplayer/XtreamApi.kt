@@ -38,7 +38,7 @@ data class XInfo(
     val trailer: String? = null
 )
 
-class XtreamApi(server: String, user: String, pass: String) {
+class XtreamApi(server: String, user: String, pass: String) : TvApi {
 
     private val user = URLEncoder.encode(user.trim(), "UTF-8")
     private val pass = URLEncoder.encode(pass.trim(), "UTF-8")
@@ -57,41 +57,41 @@ class XtreamApi(server: String, user: String, pass: String) {
         return conn.inputStream.bufferedReader().use { it.readText() }
     }
 
-    fun login(): Boolean {
+    override fun login(): Boolean {
         val json = JSONObject(get())
         val info = json.optJSONObject("user_info") ?: return false
         return info.optString("auth") == "1"
     }
 
-    fun liveCategories() = categories("get_live_categories")
-    fun vodCategories() = categories("get_vod_categories")
-    fun seriesCategories() = categories("get_series_categories")
+    override fun liveCategories() = categories("get_live_categories")
+    override fun vodCategories() = categories("get_vod_categories")
+    override fun seriesCategories() = categories("get_series_categories")
 
-    fun live() = items("get_live_streams", "stream_id", "stream_icon")
-    fun vod() = items("get_vod_streams", "stream_id", "stream_icon")
-    fun series() = items("get_series", "series_id", "cover")
+    override fun live() = items("get_live_streams", "stream_id", "stream_icon")
+    override fun vod() = items("get_vod_streams", "stream_id", "stream_icon")
+    override fun series() = items("get_series", "series_id", "cover")
 
     // Détails d'un film
-    fun vodInfo(vodId: String): XInfo {
+    override fun vodInfo(vodId: String): XInfo {
         val json = JSONObject(get("get_vod_info", "&vod_id=$vodId"))
         val i = json.optJSONObject("info") ?: return XInfo()
         return infoFrom(i)
     }
 
     // Détails d'une série et de ses épisodes (un seul appel)
-    fun seriesDetails(seriesId: String): Pair<XInfo, List<XItem>> {
+    override fun seriesDetails(seriesId: String): Pair<XInfo, List<XItem>> {
         val json = JSONObject(get("get_series_info", "&series_id=$seriesId"))
         val info = json.optJSONObject("info")?.let { infoFrom(it) } ?: XInfo()
         return info to parseEpisodes(json)
     }
 
-    fun episodes(seriesId: String): List<XItem> {
+    override fun episodes(seriesId: String): List<XItem> {
         val json = JSONObject(get("get_series_info", "&series_id=$seriesId"))
         return parseEpisodes(json)
     }
 
     // Programme court d'une chaîne en direct (en cours + à venir)
-    fun shortEpg(streamId: String): List<XProgram> {
+    override fun shortEpg(streamId: String): List<XProgram> {
         val json = JSONObject(get("get_short_epg", "&stream_id=$streamId"))
         val arr = json.optJSONArray("epg") ?: return emptyList()
         return (0 until arr.length()).mapNotNull { i ->
@@ -107,9 +107,9 @@ class XtreamApi(server: String, user: String, pass: String) {
         }
     }
 
-    fun liveUrl(id: String) = "$base/live/$user/$pass/$id.m3u8"
-    fun movieUrl(id: String, ext: String?) = "$base/movie/$user/$pass/$id.${ext ?: "mp4"}"
-    fun episodeUrl(id: String, ext: String?) = "$base/series/$user/$pass/$id.${ext ?: "mp4"}"
+    override fun liveUrl(id: String) = "$base/live/$user/$pass/$id.m3u8"
+    override fun movieUrl(id: String, ext: String?) = "$base/movie/$user/$pass/$id.${ext ?: "mp4"}"
+    override fun episodeUrl(id: String, ext: String?) = "$base/series/$user/$pass/$id.${ext ?: "mp4"}"
 
     private fun parseEpisodes(json: JSONObject): List<XItem> {
         val list = mutableListOf<XItem>()

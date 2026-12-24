@@ -63,6 +63,7 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.view.ViewCompat
@@ -97,6 +98,7 @@ import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -113,7 +115,7 @@ class MainActivity : AppCompatActivity() {
 
     private val scope: CoroutineScope = MainScope()
     private var player: ExoPlayer? = null
-    private var api: XtreamApi? = null
+    private var api: TvApi? = null
     private var currentSectionMode = "vod"
     private var kidsUnlocked = false
     private var playerOverlay: FrameLayout? = null
@@ -1276,6 +1278,8 @@ class MainActivity : AppCompatActivity() {
                 pass.text.toString()
             )
         }
+        val importBtn = button("Importer une playlist M3U / EPG")
+        importBtn.setOnClickListener { m3uPicker.launch(arrayOf("*/*")) }
 
         // Choix de l'appareil : mobile (tactile) ou TV (télécommande)
         fun modeChip(text: String, value: String, selected: Boolean) = TextView(this).apply {
@@ -1333,6 +1337,7 @@ class MainActivity : AppCompatActivity() {
             addView(user, lp(MATCH, WRAP, 0f, 6))
             addView(pass, lp(MATCH, WRAP, 0f, 6))
             addView(btn, lp(MATCH, WRAP, 0f, 6))
+            addView(importBtn, lp(MATCH, WRAP, 0f, 6))
             addView(modeRow, lp(MATCH, WRAP, 0f, 6).apply { topMargin = dp(10) })
         }
         val right = ScrollView(this).apply {
@@ -1356,12 +1361,17 @@ class MainActivity : AppCompatActivity() {
         root.animate().alpha(1f).setDuration(400).start()
 
         if (auto) {
-            if (savedServer.isNotEmpty() && savedUser.isNotEmpty() && savedPass.isNotEmpty()) {
-                connect(savedName, savedServer, savedUser, savedPass)
-            } else {
-                val accs = loadAccounts()
-                val acc = accs.firstOrNull { it.key == currentAccountKey() } ?: accs.firstOrNull()
-                if (acc != null) connect(acc.name, acc.server, acc.user, acc.pass)
+            val accs = loadAccounts()
+            val current = accs.firstOrNull { it.key == currentAccountKey() }
+            when {
+                current != null -> connectAccount(current)
+                savedServer.isNotEmpty() && savedUser.isNotEmpty() && savedPass.isNotEmpty() -> {
+                    connect(savedName, savedServer, savedUser, savedPass)
+                }
+                else -> {
+                    val acc = accs.firstOrNull()
+                    if (acc != null) connectAccount(acc)
+                }
             }
         }
     }
@@ -1372,9 +1382,12 @@ class MainActivity : AppCompatActivity() {
         val name: String,
         val server: String,
         val user: String,
-        val pass: String
+        val pass: String,
+        val type: String = "xtream",
+        val path: String = "",
+        val epgPath: String = ""
     ) {
-        val key: String get() = "$user@$server"
+        val key: String get() = if (type == "local") "local:$path" else "$user@$server"
     }
 
     private fun loadAccounts(): List<Account> {
@@ -1387,9 +1400,15 @@ class MainActivity : AppCompatActivity() {
                     val o = arr.getJSONObject(i)
                     val a = Account(
                         o.optString("name"), o.optString("server"),
-                        o.optString("user"), o.optString("pass")
+                        o.optString("user"), o.optString("pass"),
+                        o.optString("type", "xtream"),
+                        o.optString("path"), o.optString("epgPath")
                     )
-                    if (a.user.isEmpty() || a.server.isEmpty()) null else a
+                    if (a.type == "local") {
+                        if (a.path.isEmpty()) null else a
+                    } else {
+                        if (a.user.isEmpty() || a.server.isEmpty()) null else a
+                    }
                 }
             } catch (e: Exception) {
                 emptyList()
@@ -1415,6 +1434,9 @@ class MainActivity : AppCompatActivity() {
                     .put("server", a.server)
                     .put("user", a.user)
                     .put("pass", a.pass)
+                    .put("type", a.type)
+                    .put("path", a.path)
+                    .put("epgPath", a.epgPath)
             )
         }
         getSharedPreferences("accounts", Context.MODE_PRIVATE).edit()
@@ -1458,13 +1480,15 @@ class MainActivity : AppCompatActivity() {
             val remaining = loadAccounts().filter { it.key != acc.key }
             saveAccounts(remaining)
             if (currentAccountKey() == acc.key) {
-                getSharedPreferences("xtream", Context.MODE_PRIVATE).edit().clear().apply()
+                if (acc.type != "local") {
+                    getSharedPreferences("xtream", Context.MODE_PRIVATE).edit().clear().apply()
+                }
                 setCurrentAccountKey(null)
                 if (remaining.isEmpty()) {
                     showLogin(false)
                 } else {
                     val next = remaining.first()
-                    connect(next.name, next.server, next.user, next.pass)
+                    connectAccount(next)
                 }
             } else {
                 showAccounts(onDone)
@@ -1480,7 +1504,11 @@ class MainActivity : AppCompatActivity() {
                 typeface = Typeface.DEFAULT_BOLD
             }
             val subT = TextView(this).apply {
-                text = "${acc.user} @ ${acc.server}"
+                text = if (acc.type == "local") {
+                    "Playlist M3U locale" + (if (acc.epgPath.isNotEmpty()) " + guide EPG" else "")
+                } else {
+                    "${acc.user} @ ${acc.server}"
+                }
                 textSize = 12f
                 setTextColor(if (isCurrent) CYAN else GRAY)
                 maxLines = 1
@@ -1516,7 +1544,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 addView(removeBtn)
                 setOnClickListener {
-                    if (!isCurrent) connect(acc.name, acc.server, acc.user, acc.pass)
+                    if (!isCurrent) connectAccount(acc)
                 }
             }.tvFocus(10)
             listCol.addView(row, lp(MATCH, WRAP, 0f, 0).apply { bottomMargin = dp(8) })
@@ -1823,6 +1851,100 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun connectAccount(acc: Account) {
+        if (acc.type == "local") connectLocal(acc)
+        else connect(acc.name, acc.server, acc.user, acc.pass)
+    }
+
+    private fun connectLocal(acc: Account) {
+        val m3u = File(acc.path)
+        if (!m3u.isFile) {
+            toast("Fichier playlist introuvable")
+            return
+        }
+        toast("Connexion...")
+        scope.launch {
+            try {
+                val a = LocalM3uApi(
+                    m3u,
+                    acc.epgPath.takeIf { it.isNotEmpty() }?.let { File(it) }
+                )
+                val ok = withContext(Dispatchers.IO) { a.login() }
+                if (ok) {
+                    setCurrentAccountKey(acc.key)
+                    api = a
+                    cacheLiveCats = null
+                    cacheVodCats = null
+                    cacheSeriesCats = null
+                    cacheLive = null
+                    cacheVod = null
+                    cacheSeries = null
+                    cacheEpisodes.clear()
+                    cacheEpg.clear()
+                    cacheInfo.clear()
+                    val count = withContext(Dispatchers.IO) { a.live().size }
+                    toast("Playlist locale : $count chaînes")
+                    showSection("live")
+                } else {
+                    toast("Playlist M3U vide ou invalide")
+                }
+            } catch (e: Exception) {
+                toast("Erreur : ${netError(e)}")
+            }
+        }
+    }
+
+    private var pendingM3uPath: String? = null
+
+    private val m3uPicker = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val path = copyToAppStorage(uri)
+        if (path == null) {
+            toast("Impossible de lire ce fichier")
+            return@registerForActivityResult
+        }
+        pendingM3uPath = path
+        epgPicker.launch(arrayOf("*/*"))
+    }
+
+    private val epgPicker = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        val m3uPath = pendingM3uPath ?: return@registerForActivityResult
+        pendingM3uPath = null
+        val epgPath = if (uri != null) copyToAppStorage(uri) else null
+        val acc = Account(
+            name = File(m3uPath).nameWithoutExtension,
+            server = "", user = "", pass = "",
+            type = "local", path = m3uPath, epgPath = epgPath ?: ""
+        )
+        val accounts = loadAccounts().toMutableList()
+        accounts.removeAll { it.key == acc.key }
+        accounts.add(acc)
+        saveAccounts(accounts)
+        if (epgPath == null) toast("Playlist importée sans guide EPG")
+        connectAccount(acc)
+    }
+
+    private fun copyToAppStorage(uri: Uri): String? {
+        return try {
+            val dir = File(filesDir, "playlists").apply { mkdirs() }
+            val ext = uri.path?.substringAfterLast('.', "")?.takeIf { it.length in 1..5 } ?: ""
+            val out = File(
+                dir,
+                "import_${System.currentTimeMillis()}" + if (ext.isEmpty()) "" else ".$ext"
+            )
+            contentResolver.openInputStream(uri)?.use { input ->
+                out.outputStream().use { output -> input.copyTo(output) }
+            } ?: return null
+            out.absolutePath
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     // ---------- Section : TV, Films, Séries ----------
 
     private fun applyTheme(name: String) {
@@ -2083,7 +2205,10 @@ class MainActivity : AppCompatActivity() {
             scope.launch {
                 val names = (cacheLive ?: emptyList()).map { it.name }
                 val programs = try {
-                    withContext(Dispatchers.IO) { InternetEpg.load(name, names) }
+                    withContext(Dispatchers.IO) {
+                        val local = channelId?.let { api?.sourceEpg(it, name, 7) }
+                        if (!local.isNullOrEmpty()) local else InternetEpg.load(name, names)
+                    }
                 } catch (e: Exception) {
                     listCol.removeAllViews()
                     listCol.addView(
@@ -2165,6 +2290,10 @@ class MainActivity : AppCompatActivity() {
                     showSection(mode)
                 }
             }
+            return
+        }
+        if (mode != "live" && a is LocalM3uApi) {
+            toast("Films et séries : disponibles avec un compte Xtream Codes")
             return
         }
         currentSectionMode = mode
@@ -2364,7 +2493,9 @@ class MainActivity : AppCompatActivity() {
                 var internetError: Exception? = null
                 try {
                     programs = withContext(Dispatchers.IO) {
-                        InternetEpg.load(item.name, all.map { it.name })
+                        val local = a.sourceEpg(item.id, item.name, 1)
+                        if (!local.isNullOrEmpty()) local
+                        else InternetEpg.load(item.name, all.map { it.name })
                     }
                 } catch (e: Exception) {
                     internetError = e
