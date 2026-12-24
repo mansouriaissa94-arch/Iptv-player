@@ -2,7 +2,10 @@ package com.example.iptvplayer
 
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
+import android.Manifest
+import android.app.AlarmManager
 import android.app.AlertDialog
+import android.app.PendingIntent
 import android.app.UiModeManager
 import android.content.Context
 import android.content.Intent
@@ -56,6 +59,7 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -1607,6 +1611,64 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun reminderKey(channel: String, title: String): Int = "$channel|$title".hashCode()
+
+    private fun hasReminder(channel: String, title: String): Boolean =
+        getSharedPreferences("reminders", Context.MODE_PRIVATE)
+            .contains(reminderKey(channel, title).toString())
+
+    private fun reminderIntent(title: String, time: String, requestCode: Int): PendingIntent {
+        val intent = Intent(this, ReminderReceiver::class.java)
+            .putExtra("title", title)
+            .putExtra("time", time)
+        return PendingIntent.getBroadcast(
+            this, requestCode, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun ensureNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            ActivityCompat.requestPermissions(
+                this,
+                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                1
+            )
+        }
+    }
+
+    private fun addReminder(channel: String, title: String, startEpoch: Long) {
+        val trigger = startEpoch * 1000 - 10 * 60_000L
+        if (trigger <= System.currentTimeMillis()) {
+            toast("Cette emission a déjà commencé")
+            return
+        }
+        val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(startEpoch * 1000))
+        val code = reminderKey(channel, title)
+        val am = getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        am.setAndAllowWhileIdle(
+            AlarmManager.RTC_WAKEUP,
+            trigger,
+            reminderIntent(title, time, code)
+        )
+        getSharedPreferences("reminders", Context.MODE_PRIVATE).edit()
+            .putString(code.toString(), "$channel|$title|$time").apply()
+        ensureNotificationPermission()
+        toast("Rappel ajouté : $title à $time")
+    }
+
+    private fun removeReminder(channel: String, title: String, time: String) {
+        val code = reminderKey(channel, title)
+        val am = getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        am.cancel(reminderIntent(title, time, code))
+        getSharedPreferences("reminders", Context.MODE_PRIVATE).edit()
+            .remove(code.toString()).apply()
+        toast("Rappel annulé")
+    }
+
     private fun showGuide(channelId: String?, channelName: String?) {
         val a = api ?: return
         val backBtn = circleIcon("back", 8).apply {
@@ -1630,6 +1692,7 @@ class MainActivity : AppCompatActivity() {
 
         fun showProgrammes(programs: List<XProgram>) {
             listCol.removeAllViews()
+            val chan = channelBtn.text.toString()
             val nowSec = System.currentTimeMillis() / 1000
             val weekEnd = nowSec + 7 * 24 * 3600
             val visible = programs.filter { it.stop >= nowSec - 3600 && it.start <= weekEnd }
@@ -1665,8 +1728,9 @@ class MainActivity : AppCompatActivity() {
                     )
                 }
                 val onAir = p.start <= nowSec && p.stop > nowSec
+                val hasRem = hasReminder(chan, p.title)
                 val nameT = TextView(this).apply {
-                    text = p.title
+                    text = if (hasRem) "🔔 ${p.title}" else p.title
                     textSize = 14f
                     setTextColor(if (onAir) CYAN else Color.WHITE)
                     if (onAir) typeface = Typeface.DEFAULT_BOLD
@@ -1684,6 +1748,15 @@ class MainActivity : AppCompatActivity() {
                     setPadding(dp(10), dp(6), dp(10), dp(6))
                     addView(nameT)
                     addView(timeT)
+                    setOnLongClickListener {
+                        if (hasReminder(chan, p.title)) {
+                            removeReminder(chan, p.title, timeFormat.format(Date(startMs)))
+                        } else {
+                            addReminder(chan, p.title, p.start)
+                        }
+                        showProgrammes(programs)
+                        true
+                    }
                 }
                 listCol.addView(row, lp(MATCH, WRAP, 0f, 0).apply { bottomMargin = dp(4) })
             }
