@@ -1713,7 +1713,7 @@ class MainActivity : AppCompatActivity() {
             addView(catList, lp(dp(190), MATCH, 0f, 2))
             if (playerBox != null) {
                 addView(itemsView, lp(0, MATCH, 4f, 2))
-                val rightCol = LinearLayout(this).apply {
+                val rightCol = LinearLayout(this@MainActivity).apply {
                     orientation = LinearLayout.VERTICAL
                 }
                 rightCol.addView(playerBox, lp(MATCH, 0, 3f, 4))
