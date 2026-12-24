@@ -120,6 +120,10 @@ class MainActivity : AppCompatActivity() {
     private var kidsUnlocked = false
     private var playerOverlay: FrameLayout? = null
     private var pendingChannelId: String? = null
+    private var pendingOpenAfterConnect: Pair<String, String>? = null
+    private var pendingSectionQuery: String? = null
+    private val globalApis = mutableMapOf<String, TvApi>()
+    private val globalListsCache = mutableMapOf<String, List<XItem>>()
     private var onBack: (() -> Unit)? = null
     private var currentKey: String? = null
     private var splashJob: Job? = null
@@ -350,6 +354,11 @@ class MainActivity : AppCompatActivity() {
                     path.lineTo(5f, 12f)
                     path.lineTo(11f, 18f)
                     c.drawPath(path, p)
+                }
+                "search" -> {
+                    stroke(2f)
+                    c.drawCircle(10.5f, 10.5f, 6.5f, p)
+                    c.drawLine(15.5f, 15.5f, 20.5f, 20.5f, p)
                 }
                 "tv" -> {
                     stroke(1.9f)
@@ -659,6 +668,7 @@ class MainActivity : AppCompatActivity() {
         current: String,
         onAccounts: () -> Unit,
         onProfiles: () -> Unit,
+        onSearch: () -> Unit,
         go: (String) -> Unit
     ): LinearLayout {
         val rail = LinearLayout(this)
@@ -676,6 +686,7 @@ class MainActivity : AppCompatActivity() {
         add(railButton("tv", current == "live") { if (current != "live") go("live") })
         add(railButton("clapper", current == "vod") { if (current != "vod") go("vod") })
         add(railButton("reel", current == "series") { if (current != "series") go("series") })
+        add(railButton("search", false) { onSearch() })
         add(railButton("users", false) { onAccounts() })
         add(railButton("user", false) { onProfiles() })
         add(railButton("gear", false) { showSettingsDialog() })
@@ -1837,7 +1848,11 @@ class MainActivity : AppCompatActivity() {
                     cacheEpisodes.clear()
                     cacheEpg.clear()
                     cacheInfo.clear()
-                    if (pendingChannelId != null) {
+                    globalApis.clear()
+                    globalListsCache.clear()
+                    if (pendingOpenAfterConnect != null) {
+                        consumePendingOpen()
+                    } else if (pendingChannelId != null) {
                         showSection("live")
                     } else {
                         showSection("vod")
@@ -1884,7 +1899,13 @@ class MainActivity : AppCompatActivity() {
                     cacheInfo.clear()
                     val count = withContext(Dispatchers.IO) { a.live().size }
                     toast("Playlist locale : $count chaînes")
-                    showSection("live")
+                    globalApis.clear()
+                    globalListsCache.clear()
+                    if (pendingOpenAfterConnect != null) {
+                        consumePendingOpen()
+                    } else {
+                        showSection("live")
+                    }
                 } else {
                     toast("Playlist M3U vide ou invalide")
                 }
@@ -1970,6 +1991,8 @@ class MainActivity : AppCompatActivity() {
             } ?: throw Exception("Fichier illisible")
             BackupManager.import(this, json)
             toast("Sauvegarde importée")
+            globalApis.clear()
+            globalListsCache.clear()
             val theme = getSharedPreferences("theme", Context.MODE_PRIVATE)
                 .getString("name", "nuvex") ?: "nuvex"
             applyTheme(theme)
@@ -1979,6 +2002,180 @@ class MainActivity : AppCompatActivity() {
         } catch (e: Exception) {
             toast("Erreur : ${e.message ?: "import impossible"}")
         }
+    }
+
+    private data class GlobalHit(
+        val item: XItem,
+        val mode: String,
+        val label: String,
+        val account: Account
+    )
+
+    private fun globalApisFor(acc: Account): TvApi = globalApis.getOrPut(acc.key) {
+        if (acc.type == "local") {
+            val f = File(acc.path)
+            if (!f.isFile) throw Exception("Playlist introuvable")
+            LocalM3uApi(f, acc.epgPath.takeIf { it.isNotEmpty() }?.let { File(it) })
+        } else {
+            XtreamApi(acc.server, acc.user, acc.pass)
+        }
+    }
+
+    private fun globalSearch(q: String): List<GlobalHit> {
+        val hits = mutableListOf<GlobalHit>()
+        for (acc in loadAccounts()) {
+            try {
+                val api = globalApisFor(acc)
+                val types = listOf(
+                    Triple("live", "TV", api::live),
+                    Triple("vod", "Film", api::vod),
+                    Triple("series", "Série", api::series)
+                )
+                for ((mode, label, fetcher) in types) {
+                    val cacheKey = "${acc.key}|$mode"
+                    val items = globalListsCache[cacheKey] ?: (try {
+                        fetcher().also { globalListsCache[cacheKey] = it }
+                    } catch (e: Exception) {
+                        emptyList()
+                    })
+                    items.filter { it.name.contains(q, true) }.take(15).forEach {
+                        hits.add(GlobalHit(it, mode, label, acc))
+                    }
+                }
+            } catch (e: Exception) {
+            }
+        }
+        return hits
+    }
+
+    private fun openGlobalResult(hit: GlobalHit) {
+        pendingOpenAfterConnect = hit.mode to hit.item.name
+        if (hit.account.key == currentAccountKey() && api != null) {
+            consumePendingOpen()
+        } else {
+            connectAccount(hit.account)
+        }
+    }
+
+    private fun consumePendingOpen() {
+        val p = pendingOpenAfterConnect ?: return
+        pendingOpenAfterConnect = null
+        pendingSectionQuery = p.second
+        showSection(p.first)
+    }
+
+    private fun showGlobalSearch(onDone: () -> Unit) {
+        stopPlayback()
+        val backBtn = circleIcon("back", 8)
+        backBtn.tvFocus(20)
+        backBtn.setOnClickListener { onDone() }
+        val title = TextView(this).apply {
+            text = "Recherche globale"
+            textSize = 22f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(10), dp(14), dp(6))
+            addView(backBtn, lp(dp(40), dp(40), 0f, 0))
+            addView(title, lp(0, WRAP, 1f, 0).apply { leftMargin = dp(14) })
+        }
+
+        val searchField = field("Chaîne, film, série…")
+        val resultsCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        resultsCol.addView(
+            label("Tapez au moins 2 caractères", 13f, GRAY),
+            lp(MATCH, WRAP, 0f, 0)
+        )
+
+        var debounceJob: Job? = null
+        var searchJob: Job? = null
+
+        fun performSearch() {
+            val q = searchField.text.toString().trim()
+            searchJob?.cancel()
+            resultsCol.removeAllViews()
+            if (q.length < 2) {
+                resultsCol.addView(
+                    label("Tapez au moins 2 caractères", 13f, GRAY),
+                    lp(MATCH, WRAP, 0f, 0)
+                )
+                return
+            }
+            resultsCol.addView(
+                label("Recherche...", 13f, GRAY),
+                lp(MATCH, WRAP, 0f, 0)
+            )
+            searchJob = scope.launch {
+                val hits = withContext(Dispatchers.IO) { globalSearch(q) }
+                resultsCol.removeAllViews()
+                if (hits.isEmpty()) {
+                    resultsCol.addView(
+                        label("Aucun résultat pour « $q »", 14f, GRAY),
+                        lp(MATCH, WRAP, 0f, 0)
+                    )
+                    return@launch
+                }
+                hits.forEach { hit ->
+                    val nameT = TextView(this@MainActivity).apply {
+                        text = hit.item.name
+                        textSize = 16f
+                        setTextColor(Color.WHITE)
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                    }
+                    val subT = TextView(this@MainActivity).apply {
+                        text = "${hit.label} • ${hit.account.name.ifEmpty { hit.account.user }}"
+                        textSize = 12f
+                        setTextColor(GRAY)
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                    }
+                    val row = LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        background = round(CARD, 10)
+                        setPadding(dp(14), dp(10), dp(14), dp(10))
+                        addView(nameT)
+                        addView(subT)
+                        setOnClickListener { openGlobalResult(hit) }
+                    }.tvFocus(10)
+                    resultsCol.addView(
+                        row,
+                        lp(MATCH, WRAP, 0f, 0).apply { bottomMargin = dp(8) }
+                    )
+                }
+            }
+        }
+
+        searchField.doAfterTextChanged {
+            debounceJob?.cancel()
+            debounceJob = scope.launch {
+                delay(500)
+                performSearch()
+            }
+        }
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            if (tvMode) descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
+            addView(resultsCol, ViewGroup.LayoutParams(MATCH, WRAP))
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(topBar, lp(MATCH, WRAP, 0f, 0))
+            addView(
+                searchField,
+                lp(MATCH, WRAP, 0f, 0).apply { setMargins(dp(18), dp(8), dp(18), dp(8)) }
+            )
+            addView(
+                scroll,
+                lp(MATCH, 0, 1f, 0).apply { setMargins(dp(18), 0, dp(18), dp(8)) }
+            )
+        }
+        setScreen(content)
+        onBack = { onDone() }
     }
 
     // ---------- Section : TV, Films, Séries ----------
@@ -2397,6 +2594,10 @@ class MainActivity : AppCompatActivity() {
 
         // ----- Recherche en haut -----
         val search = field("Rechercher...")
+        pendingSectionQuery?.let {
+            search.setText(it)
+            pendingSectionQuery = null
+        }
         val numBtn = TextView(this).apply {
             text = "#"
             textSize = 20f
@@ -2766,6 +2967,7 @@ class MainActivity : AppCompatActivity() {
             mode,
             { showAccounts { showSection(mode) } },
             { showProfiles { showSection(mode) } },
+            { showGlobalSearch { showSection(mode) } },
             { showSection(it) }
         )
 
