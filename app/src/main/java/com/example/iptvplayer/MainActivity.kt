@@ -115,6 +115,7 @@ class MainActivity : AppCompatActivity() {
     private var api: XtreamApi? = null
     private var currentSectionMode = "vod"
     private var playerOverlay: FrameLayout? = null
+    private var pendingChannelId: String? = null
     private var onBack: (() -> Unit)? = null
     private var currentKey: String? = null
     private var splashJob: Job? = null
@@ -822,11 +823,16 @@ class MainActivity : AppCompatActivity() {
         getSharedPreferences("fav", Context.MODE_PRIVATE)
             .getStringSet("set", null)?.contains(key) == true
 
-    private fun toggleFav(key: String) {
+    private fun toggleFav(key: String, name: String? = null) {
         val prefs = getSharedPreferences("fav", Context.MODE_PRIVATE)
         val s = prefs.getStringSet("set", null)?.toMutableSet() ?: mutableSetOf()
         if (!s.remove(key)) s.add(key)
         prefs.edit().putStringSet("set", s).apply()
+        if (name != null) {
+            getSharedPreferences("favnames", Context.MODE_PRIVATE).edit()
+                .putString(key, name).apply()
+        }
+        NuvexWidgetProvider.updateAll(this)
     }
 
     private fun isWatched(key: String): Boolean =
@@ -1124,6 +1130,7 @@ class MainActivity : AppCompatActivity() {
             getSharedPreferences("theme", Context.MODE_PRIVATE)
                 .getString("name", "nuvex") ?: "nuvex"
         )
+        intent.getStringExtra("channelId")?.let { pendingChannelId = it }
         val exo = ExoPlayer.Builder(this).build()
         exo.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
@@ -1562,7 +1569,11 @@ class MainActivity : AppCompatActivity() {
                     cacheEpisodes.clear()
                     cacheEpg.clear()
                     cacheInfo.clear()
-                    showSection("vod")
+                    if (pendingChannelId != null) {
+                        showSection("live")
+                    } else {
+                        showSection("vod")
+                    }
                 } else {
                     toast("Identifiants refusés ou compte expiré")
                 }
@@ -2164,7 +2175,7 @@ class MainActivity : AppCompatActivity() {
                 showStar = true,
                 favCheck = { isFavorite("$mode:${it.id}") },
                 onStar = { item ->
-                    toggleFav("$mode:${item.id}")
+                    toggleFav("$mode:${item.id}", item.name)
                     if (entries[selected].first == CAT_FAV ||
                         entries[selected].first == CAT_RECENT) refresh()
                 },
@@ -3046,7 +3057,7 @@ class MainActivity : AppCompatActivity() {
             }
             paintHeart()
             heart.setOnClickListener {
-                toggleFav(favKey)
+                toggleFav(favKey, item.name)
                 paintHeart()
             }
             val dTopBar = LinearLayout(this).apply {
@@ -3440,7 +3451,7 @@ class MainActivity : AppCompatActivity() {
             itemsView.setOnItemLongClickListener { _, _, pos, _ ->
                 if (pos < shown.size) {
                     val item = shown[pos]
-                    toggleFav("$mode:${item.id}")
+                    toggleFav("$mode:${item.id}", item.name)
                     toast(
                         if (isFavorite("$mode:${item.id}")) "Ajouté aux favoris"
                         else "Retiré des favoris"
@@ -3518,6 +3529,14 @@ class MainActivity : AppCompatActivity() {
                     refresh()
                     focusList()
                     toast("${all.size} éléments")
+                    val pending = pendingChannelId
+                    if (pending != null && mode == "live") {
+                        val idx = all.indexOfFirst { it.id == pending }
+                        if (idx >= 0) {
+                            pendingChannelId = null
+                            goToChannelNumber(idx + 1)
+                        }
+                    }
                 } catch (e: Exception) {
                     toast("Erreur : ${netError(e)}")
                 }
