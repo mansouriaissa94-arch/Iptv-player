@@ -6,6 +6,7 @@ import android.Manifest
 import android.app.AlarmManager
 import android.app.AlertDialog
 import android.app.PendingIntent
+import android.app.PictureInPictureParams
 import android.app.UiModeManager
 import android.content.Context
 import android.content.Intent
@@ -110,6 +111,7 @@ class MainActivity : AppCompatActivity() {
     private var player: ExoPlayer? = null
     private var api: XtreamApi? = null
     private var currentSectionMode = "vod"
+    private var playerOverlay: FrameLayout? = null
     private var onBack: (() -> Unit)? = null
     private var currentKey: String? = null
     private var splashJob: Job? = null
@@ -775,6 +777,14 @@ class MainActivity : AppCompatActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) immersive()
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        playerOverlay?.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
     }
 
     private fun setScreen(content: View, bg: Int = BG) {
@@ -2358,6 +2368,7 @@ class MainActivity : AppCompatActivity() {
             stopPlayback()
             openPv?.player = null
             openPv = null
+            playerOverlay = null
             val ra = returnAction
             if (ra != null) {
                 ra()
@@ -2505,12 +2516,78 @@ class MainActivity : AppCompatActivity() {
                 addView(icon("speed"), lp(dp(26), dp(26), 0f, 0))
                 addView(speedText, lp(WRAP, WRAP, 0f, 0).apply { leftMargin = dp(10) })
             }
+            val remotePanel = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                background = round(Color.parseColor("#CC181C26"), 14)
+                setPadding(dp(10), dp(6), dp(10), dp(6))
+                visibility = View.GONE
+            }
+            fun remoteButton(text: String, onClick: () -> Unit) = TextView(this).apply {
+                this.text = text
+                textSize = 18f
+                setTextColor(Color.WHITE)
+                setPadding(dp(14), dp(8), dp(14), dp(8))
+                setOnClickListener { onClick() }
+            }.tvFocus(10)
+            remotePanel.addView(remoteButton("⏪") {
+                val p = this@MainActivity.player
+                if (p != null) p.seekTo((p.currentPosition - 10000).coerceAtLeast(0))
+            })
+            remotePanel.addView(remoteButton("⏯") {
+                val p = this@MainActivity.player
+                if (p != null) {
+                    if (p.playWhenReady) p.pause() else p.play()
+                }
+            })
+            remotePanel.addView(remoteButton("⏩") {
+                val p = this@MainActivity.player
+                if (p != null) {
+                    val dur = p.duration
+                    val target = p.currentPosition + 10000
+                    p.seekTo(if (dur > 0 && target > dur) dur else target)
+                }
+            })
+            remotePanel.addView(remoteButton("🔉−") {
+                val cur = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+                audio.setStreamVolume(AudioManager.STREAM_MUSIC, (cur - 1).coerceAtLeast(0), 0)
+            })
+            remotePanel.addView(remoteButton("🔉+") {
+                val cur = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+                audio.setStreamVolume(AudioManager.STREAM_MUSIC, (cur + 1).coerceAtMost(maxVol), 0)
+            })
+            remotePanel.addView(remoteButton("✕") {
+                remotePanel.visibility = View.GONE
+            })
+            val remoteBtn = TextView(this).apply {
+                text = "🎮"
+                textSize = 20f
+                setTextColor(Color.WHITE)
+                background = round(Color.parseColor("#99000000"), 8)
+                setPadding(dp(12), dp(6), dp(12), dp(6))
+                setOnClickListener {
+                    remotePanel.visibility = if (remotePanel.visibility == View.VISIBLE) {
+                        View.GONE
+                    } else {
+                        View.VISIBLE
+                    }
+                }
+            }.tvFocus(8)
+            val pipBtn = TextView(this).apply {
+                text = "PIP"
+                textSize = 14f
+                setTextColor(Color.WHITE)
+                background = round(Color.parseColor("#99000000"), 8)
+                setPadding(dp(12), dp(6), dp(12), dp(6))
+            }.tvFocus(8)
             val bottomButtons = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
                 setPadding(dp(12), dp(2), dp(12), dp(10))
                 addView(aspectBtn, lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(40) })
-                addView(speedBtn, lp(WRAP, WRAP, 0f, 0))
+                addView(speedBtn, lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(20) })
+                addView(remoteBtn, lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(10) })
+                addView(pipBtn, lp(WRAP, WRAP, 0f, 0))
             }
             val bottomArea = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -2580,6 +2657,20 @@ class MainActivity : AppCompatActivity() {
                     FrameLayout.LayoutParams(dp(48), dp(48), Gravity.START or Gravity.CENTER_VERTICAL)
                         .apply { setMargins(dp(24), 0, 0, 0) }
                 )
+            }
+            box.addView(
+                remotePanel,
+                FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM)
+                    .apply { bottomMargin = dp(150) }
+            )
+            playerOverlay = overlay
+            pipBtn.setOnClickListener {
+                if (Build.VERSION.SDK_INT >= 26) {
+                    overlay.visibility = View.GONE
+                    enterPictureInPictureMode(PictureInPictureParams.Builder().build())
+                } else {
+                    toast("Picture-in-picture non disponible sur cet appareil")
+                }
             }
             setScreen(box, Color.BLACK)
             overlay.visibility = View.GONE
