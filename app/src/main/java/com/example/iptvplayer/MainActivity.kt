@@ -27,6 +27,8 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -48,6 +50,7 @@ import android.widget.AbsListView
 import android.widget.AdapterView
 import android.widget.BaseAdapter
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.GridView
@@ -668,7 +671,7 @@ class MainActivity : AppCompatActivity() {
         add(railButton("clapper", current == "vod") { if (current != "vod") go("vod") })
         add(railButton("reel", current == "series") { if (current != "series") go("series") })
         add(railButton("users", false) { onAccounts() })
-        add(railButton("gear", false) { showThemeDialog() })
+        add(railButton("gear", false) { showSettingsDialog() })
         add(railButton("exit", false) { showLogin(false) })
         return rail
     }
@@ -1600,25 +1603,75 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun showThemeDialog() {
-        val names = arrayOf("Nuvex (défaut)", "Océan", "Coucher de soleil", "Forêt")
+    private fun dataSaverEnabled(): Boolean =
+        getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("dataSaver", false)
+
+    private fun isMeteredNetwork(): Boolean {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val network = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(network) ?: return false
+        return !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+    }
+
+    private fun showSettingsDialog() {
+        val names = arrayOf("Nuvex", "Océan", "Soleil", "Forêt")
         val values = arrayOf("nuvex", "ocean", "sunset", "forest")
         val current = getSharedPreferences("theme", Context.MODE_PRIVATE)
             .getString("name", "nuvex") ?: "nuvex"
-        val checked = values.indexOf(current).coerceAtLeast(0)
-        AlertDialog.Builder(this)
-            .setTitle("Thème de couleurs")
-            .setSingleChoiceItems(names, checked) { dialog, which ->
-                val v = values[which]
-                getSharedPreferences("theme", Context.MODE_PRIVATE).edit()
-                    .putString("name", v).apply()
-                applyTheme(v)
-                dialog.dismiss()
-                showSection(currentSectionMode)
-                toast("Thème : ${names[which]}")
+        var dialog: AlertDialog? = null
+        val themeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        values.forEachIndexed { i, v ->
+            val selected = v == current
+            val b = TextView(this).apply {
+                text = names[i]
+                textSize = 13f
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+                background = if (selected) gradientBg(18) else outline(CARD, 18)
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                setOnClickListener {
+                    dialog?.dismiss()
+                    getSharedPreferences("theme", Context.MODE_PRIVATE).edit()
+                        .putString("name", v).apply()
+                    applyTheme(v)
+                    showSection(currentSectionMode)
+                    toast("Thème : ${names[i]}")
+                }
+            }.tvFocus(18)
+            themeRow.addView(b, lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(6) })
+        }
+        val dataCheck = CheckBox(this).apply {
+            text = "Économiser les données (réseau mobile)"
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            isChecked = getSharedPreferences("settings", Context.MODE_PRIVATE)
+                .getBoolean("dataSaver", false)
+            setOnCheckedChangeListener { _, isChecked ->
+                getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
+                    .putBoolean("dataSaver", isChecked).apply()
+                toast(
+                    if (isChecked) "Économie de données activée"
+                    else "Économie de données désactivée"
+                )
             }
-            .setNegativeButton("Annuler", null)
-            .show()
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(16), dp(20), dp(16))
+            addView(
+                label("Thème de couleurs", 15f).apply { typeface = Typeface.DEFAULT_BOLD },
+                lp(MATCH, WRAP, 0f, 0)
+            )
+            addView(themeRow, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(8) })
+            addView(dataCheck, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(16) })
+        }
+        val d = AlertDialog.Builder(this)
+            .setTitle("Réglages")
+            .setView(box)
+            .setNegativeButton("Fermer", null)
+            .create()
+        dialog = d
+        d.show()
     }
 
     private fun reminderKey(channel: String, title: String): Int = "$channel|$title".hashCode()
@@ -3479,6 +3532,13 @@ class MainActivity : AppCompatActivity() {
         if (key != null && (key.startsWith("live:") || key.startsWith("vod:"))) {
             recordPlay(key)
         }
+        val tb = p.trackSelectionParameters.buildUpon()
+        if (dataSaverEnabled() && isMeteredNetwork()) {
+            tb.setMaxVideoSize(1280, 720)
+        } else {
+            tb.setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE)
+        }
+        p.trackSelectionParameters = tb.build()
         val start = if (key != null) resumePos(key) else 0L
         p.setMediaItem(MediaItem.fromUri(url), if (start > 10000) start else 0L)
         p.prepare()
