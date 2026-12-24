@@ -21,6 +21,7 @@ object BackupManager {
             if (all.isEmpty()) continue
             val obj = JSONObject()
             for ((key, value) in all) {
+                if (value == null) continue
                 obj.put(key, encode(value))
             }
             data.put(name, obj)
