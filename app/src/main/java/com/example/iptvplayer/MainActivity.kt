@@ -360,6 +360,12 @@ class MainActivity : AppCompatActivity() {
                     c.drawCircle(10.5f, 10.5f, 6.5f, p)
                     c.drawLine(15.5f, 15.5f, 20.5f, 20.5f, p)
                 }
+                "more" -> {
+                    fill()
+                    c.drawCircle(12f, 5f, 1.8f, p)
+                    c.drawCircle(12f, 12f, 1.8f, p)
+                    c.drawCircle(12f, 19f, 1.8f, p)
+                }
                 "tv" -> {
                     stroke(1.9f)
                     rf.set(3f, 7f, 21f, 20f)
@@ -666,9 +672,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun buildRail(
         current: String,
-        onAccounts: () -> Unit,
-        onProfiles: () -> Unit,
-        onSearch: () -> Unit,
+        onMenu: () -> Unit,
         go: (String) -> Unit
     ): LinearLayout {
         val rail = LinearLayout(this)
@@ -686,11 +690,7 @@ class MainActivity : AppCompatActivity() {
         add(railButton("tv", current == "live") { if (current != "live") go("live") })
         add(railButton("clapper", current == "vod") { if (current != "vod") go("vod") })
         add(railButton("reel", current == "series") { if (current != "series") go("series") })
-        add(railButton("search", false) { onSearch() })
-        add(railButton("users", false) { onAccounts() })
-        add(railButton("user", false) { onProfiles() })
-        add(railButton("gear", false) { showSettingsDialog() })
-        add(railButton("exit", false) { showLogin(false) })
+        add(railButton("more", false) { onMenu() })
         return rail
     }
 
@@ -2064,6 +2064,42 @@ class MainActivity : AppCompatActivity() {
         showSection(p.first)
     }
 
+    private fun showMainMenu(mode: String) {
+        var dialog: AlertDialog? = null
+        val items = listOf(
+            Triple("🔍", "Recherche globale") { showGlobalSearch { showSection(mode) } },
+            Triple("👥", "Comptes IPTV") { showAccounts { showSection(mode) } },
+            Triple("👤", "Profils") { showProfiles { showSection(mode) } },
+            Triple("⚙️", "Réglages") { showSettingsDialog() },
+            Triple("⏻", "Déconnexion") { showLogin(false) }
+        )
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
+        items.forEach { (emoji, labelText, action) ->
+            val row = TextView(this).apply {
+                text = "$emoji  $labelText"
+                textSize = 16f
+                setTextColor(Color.WHITE)
+                setPadding(dp(16), dp(14), dp(16), dp(14))
+                background = round(CARD, 10)
+                setOnClickListener {
+                    dialog?.dismiss()
+                    action()
+                }
+            }.tvFocus(10)
+            col.addView(row, lp(MATCH, WRAP, 0f, 0).apply { bottomMargin = dp(8) })
+        }
+        val d = AlertDialog.Builder(this)
+            .setTitle("Menu")
+            .setView(col)
+            .setNegativeButton("Fermer", null)
+            .create()
+        dialog = d
+        d.show()
+    }
+
     private fun showGlobalSearch(onDone: () -> Unit) {
         stopPlayback()
         val backBtn = circleIcon("back", 8)
@@ -2965,9 +3001,7 @@ class MainActivity : AppCompatActivity() {
 
         val rail = buildRail(
             mode,
-            { showAccounts { showSection(mode) } },
-            { showProfiles { showSection(mode) } },
-            { showGlobalSearch { showSection(mode) } },
+            { showMainMenu(mode) },
             { showSection(it) }
         )
 
