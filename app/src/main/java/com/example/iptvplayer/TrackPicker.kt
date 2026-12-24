@@ -125,7 +125,11 @@ object TrackPicker {
         val audio = groups.filter { it.type == C.TRACK_TYPE_AUDIO }
         val text = groups.filter { it.type == C.TRACK_TYPE_TEXT }
         if (audio.isEmpty() && text.isEmpty()) {
-            Toast.makeText(activity, "Aucune piste disponible pour le moment", Toast.LENGTH_SHORT).show()
+            if (activity is MainActivity) {
+                (activity as MainActivity).toast("Aucune piste disponible pour le moment")
+            } else {
+                Toast.makeText(activity, "Aucune piste disponible pour le moment", Toast.LENGTH_SHORT).show()
+            }
             return
         }
 

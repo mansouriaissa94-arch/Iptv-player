@@ -50,10 +50,10 @@ import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
-import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -99,7 +99,10 @@ class MainActivity : AppCompatActivity() {
     private var onBack: (() -> Unit)? = null
     private var currentKey: String? = null
     private var splashJob: Job? = null
-    private var currentToast: Toast? = null
+    private var pill: LinearLayout? = null
+    private var pillText: TextView? = null
+    private var pillSpinner: ProgressBar? = null
+    private var pillJob: Job? = null
 
     // Mode télécommande (TV) ou tactile (mobile)
     private var tvMode = false
@@ -773,6 +776,7 @@ class MainActivity : AppCompatActivity() {
             insets
         }
         setContentView(frame)
+        ensurePill(frame)
         ViewCompat.requestApplyInsets(frame)
     }
 
@@ -1939,33 +1943,6 @@ class MainActivity : AppCompatActivity() {
                         .apply { setMargins(dp(24), 0, 0, 0) }
                 )
             }
-            val modeText = TextView(this).apply {
-                textSize = 14f
-                setTextColor(Color.WHITE)
-            }
-            val modePill = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                background = round(Color.parseColor("#E6181C26"), 18)
-                setPadding(dp(18), dp(8), dp(18), dp(8))
-                addView(modeText)
-                visibility = View.GONE
-            }
-            box.addView(
-                modePill,
-                FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM)
-                    .apply { bottomMargin = dp(110) }
-            )
-            var modePillJob: Job? = null
-            fun showModePill(text: String) {
-                modeText.text = text
-                modePill.visibility = View.VISIBLE
-                modePillJob?.cancel()
-                modePillJob = scope.launch {
-                    delay(1500)
-                    modePill.visibility = View.GONE
-                }
-            }
             setScreen(box, Color.BLACK)
             overlay.visibility = View.GONE
             overlay.alpha = 0f
@@ -2082,7 +2059,7 @@ class MainActivity : AppCompatActivity() {
             aspectBtn.setOnClickListener {
                 modeIndex = (modeIndex + 1) % modes.size
                 pv.resizeMode = modes[modeIndex].first
-                showModePill(modes[modeIndex].second)
+                toast(modes[modeIndex].second)
                 poke()
             }
             speedBtn.setOnClickListener {
@@ -2785,23 +2762,52 @@ class MainActivity : AppCompatActivity() {
         else -> "erreur (${e.javaClass.simpleName})"
     }
 
+    private fun ensurePill(frame: FrameLayout) {
+        if (pill == null) {
+            val spinner = ProgressBar(this, null, android.R.attr.progressBarStyleSmall).apply {
+                indeterminateTintList = ColorStateList.valueOf(CYAN)
+            }
+            val text = TextView(this).apply {
+                textSize = 14f
+                setTextColor(Color.WHITE)
+                maxLines = 3
+                ellipsize = TextUtils.TruncateAt.END
+            }
+            pillText = text
+            pillSpinner = spinner
+            pill = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = round(Color.parseColor("#E6181C26"), 18)
+                setPadding(dp(18), dp(10), dp(18), dp(10))
+                addView(spinner, lp(dp(24), dp(24), 0f, 0).apply { rightMargin = dp(10) })
+                addView(text)
+            }
+        }
+        val p = pill!!
+        (p.parent as? ViewGroup)?.removeView(p)
+        frame.addView(
+            p,
+            FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM)
+                .apply { bottomMargin = dp(90) }
+        )
+        p.visibility = View.GONE
+    }
+
     // Messages : courts pour l'information, longs pour les erreurs
-    private fun toast(msg: String) {
-        currentToast?.cancel()
+    fun toast(msg: String) {
+        val p = pill ?: return
         val important = msg.startsWith("Erreur") || msg.startsWith("Lecture") ||
             msg.startsWith("Identifiants") || msg.startsWith("Remplissez") ||
             msg.startsWith("Aucun")
-        val t = Toast.makeText(
-            this, msg,
-            if (important) Toast.LENGTH_LONG else Toast.LENGTH_SHORT
-        )
-        currentToast = t
-        t.show()
-        if (!important) {
-            scope.launch {
-                delay(1000)
-                t.cancel()
-            }
+        val withSpinner = msg == "Chargement..." || msg == "Connexion..."
+        pillJob?.cancel()
+        pillSpinner?.visibility = if (withSpinner) View.VISIBLE else View.GONE
+        pillText?.text = msg
+        p.visibility = View.VISIBLE
+        pillJob = scope.launch {
+            delay(if (important) 4000L else 1500L)
+            p.visibility = View.GONE
         }
     }
 
