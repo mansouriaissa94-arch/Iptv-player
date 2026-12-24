@@ -804,6 +804,17 @@ class MainActivity : AppCompatActivity() {
         prefs.edit().putStringSet("set", s).apply()
     }
 
+    private fun isWatched(key: String): Boolean =
+        getSharedPreferences("watched", Context.MODE_PRIVATE)
+            .getStringSet("set", null)?.contains(key) == true
+
+    private fun setWatched(key: String, watched: Boolean) {
+        val prefs = getSharedPreferences("watched", Context.MODE_PRIVATE)
+        val s = prefs.getStringSet("set", null)?.toMutableSet() ?: mutableSetOf()
+        if (watched) s.add(key) else s.remove(key)
+        prefs.edit().putStringSet("set", s).apply()
+    }
+
     private fun recentKeys(): List<String> {
         val raw = getSharedPreferences("recent", Context.MODE_PRIVATE)
             .getString("list", "") ?: ""
@@ -836,7 +847,12 @@ class MainActivity : AppCompatActivity() {
         val pos = p.currentPosition
         if (dur <= 0) return
         val e = getSharedPreferences("resume", Context.MODE_PRIVATE).edit()
-        if (pos > dur - 30000) e.remove(key) else if (pos > 10000) e.putLong(key, pos)
+        if (pos > dur - 30000) {
+            e.remove(key)
+            if (key.startsWith("ep:")) setWatched(key, true)
+        } else if (pos > 10000) {
+            e.putLong(key, pos)
+        }
         e.apply()
     }
 
@@ -2614,9 +2630,11 @@ class MainActivity : AppCompatActivity() {
                         eps.filter { it.season == selectedSeason }
                     } else eps
                     epHeader.text = if (selectedSeason != null) {
-                        "Saison $selectedSeason (${shown.size} épisodes)"
+                        val vus = shown.count { isWatched("ep:${it.id}") }
+                        "Saison $selectedSeason (${shown.size} épisodes, $vus vus)"
                     } else {
-                        "Épisodes (${eps.size})"
+                        val vus = eps.count { isWatched("ep:${it.id}") }
+                        "Épisodes (${eps.size}, $vus vus)"
                     }
                     epHeader.visibility = View.VISIBLE
                     val startEp =
@@ -2626,10 +2644,11 @@ class MainActivity : AppCompatActivity() {
                         if (resumePos("ep:${startEp.id}") > 10000) "▶  Reprendre" else "▶  Lire"
                     playBtn.setOnClickListener { playEpisode(startEp) }
                     for (ep in shown) {
+                        val watched = isWatched("ep:${ep.id}")
                         val nameT = TextView(this).apply {
-                            text = ep.name
+                            text = if (watched) "✓ ${ep.name}" else ep.name
                             textSize = 15f
-                            setTextColor(Color.WHITE)
+                            setTextColor(if (watched) GRAY else Color.WHITE)
                             maxLines = 2
                             ellipsize = TextUtils.TruncateAt.END
                         }
@@ -2647,6 +2666,16 @@ class MainActivity : AppCompatActivity() {
                             addView(nameT)
                             addView(subT)
                             setOnClickListener { playEpisode(ep) }
+                            setOnLongClickListener {
+                                val key = "ep:${ep.id}"
+                                setWatched(key, !isWatched(key))
+                                fillEpisodes(detailEps)
+                                toast(
+                                    if (isWatched(key)) "Épisode marqué comme vu"
+                                    else "Épisode marqué comme non vu"
+                                )
+                                true
+                            }
                         }.tvFocus(10)
                         epList.addView(row, lp(MATCH, WRAP, 0f, 0).apply { bottomMargin = dp(6) })
                     }
