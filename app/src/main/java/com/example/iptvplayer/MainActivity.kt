@@ -839,6 +839,11 @@ class MainActivity : AppCompatActivity() {
             .putBoolean("textNone", true).apply()
     }
 
+    private fun recordPlay(key: String) {
+        val prefs = getSharedPreferences("plays", Context.MODE_PRIVATE)
+        prefs.edit().putInt(key, prefs.getInt(key, 0) + 1).apply()
+    }
+
     private fun currentTrackFormat(p: ExoPlayer, type: Int): Format? {
         for (g in p.currentTracks.groups) {
             if (g.type != type) continue
@@ -1773,13 +1778,19 @@ class MainActivity : AppCompatActivity() {
                 order.mapNotNull { map[it] }
                     .filter { q.isEmpty() || it.name.contains(q, true) }
             } else {
-                all.filter {
+                val filtered = all.filter {
                     val inCat = when {
                         cid == CAT_ALL -> true
                         cid == CAT_FAV -> isFavorite("$mode:${it.id}")
                         else -> it.categoryId == cid
                     }
                     inCat && (q.isEmpty() || it.name.contains(q, true))
+                }
+                if (mode == "live" || mode == "vod") {
+                    val plays = getSharedPreferences("plays", Context.MODE_PRIVATE).getAll()
+                    filtered.sortedByDescending { (plays["$mode:${it.id}"] as? Int) ?: 0 }
+                } else {
+                    filtered
                 }
             }
             val adapter = itemAdapter(
@@ -3073,6 +3084,9 @@ class MainActivity : AppCompatActivity() {
         val p = player ?: return
         saveProgress()
         currentKey = key
+        if (key != null && (key.startsWith("live:") || key.startsWith("vod:"))) {
+            recordPlay(key)
+        }
         val start = if (key != null) resumePos(key) else 0L
         p.setMediaItem(MediaItem.fromUri(url), if (start > 10000) start else 0L)
         p.prepare()
