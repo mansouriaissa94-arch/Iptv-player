@@ -646,7 +646,7 @@ class MainActivity : AppCompatActivity() {
         icon(kind, padDp).apply {
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.parseColor("#4338CA"), Color.parseColor("#7C4DFF"))
+                intArrayOf(ACCENT, CYAN_D)
             ).apply { shape = GradientDrawable.OVAL }
         }
 
@@ -2236,6 +2236,24 @@ class MainActivity : AppCompatActivity() {
                 ACCENT = Color.parseColor("#43A047"); CYAN = Color.parseColor("#69F0AE")
                 CYAN_D = Color.parseColor("#2E7D32"); GRAY = Color.parseColor("#A5B8AC")
             }
+            "noir" -> {
+                BG = Color.parseColor("#000000"); CARD = Color.parseColor("#121212")
+                CARD2 = Color.parseColor("#1E1E1E"); LINE = Color.parseColor("#2E2E2E")
+                ACCENT = Color.parseColor("#7C4DFF"); CYAN = Color.parseColor("#00E5FF")
+                CYAN_D = Color.parseColor("#0097D6"); GRAY = Color.parseColor("#9E9E9E")
+            }
+            "violet" -> {
+                BG = Color.parseColor("#12081F"); CARD = Color.parseColor("#1E1030")
+                CARD2 = Color.parseColor("#2A1745"); LINE = Color.parseColor("#3D2160")
+                ACCENT = Color.parseColor("#B388FF"); CYAN = Color.parseColor("#D1C4E9")
+                CYAN_D = Color.parseColor("#7E57C2"); GRAY = Color.parseColor("#B3A8C4")
+            }
+            "rubis" -> {
+                BG = Color.parseColor("#1A0A0A"); CARD = Color.parseColor("#261010")
+                CARD2 = Color.parseColor("#351717"); LINE = Color.parseColor("#4A2020")
+                ACCENT = Color.parseColor("#EF5350"); CYAN = Color.parseColor("#FF8A80")
+                CYAN_D = Color.parseColor("#C62828"); GRAY = Color.parseColor("#C4A5A5")
+            }
             else -> {
                 BG = Color.parseColor("#0B0D12"); CARD = Color.parseColor("#181C26")
                 CARD2 = Color.parseColor("#252B3B"); LINE = Color.parseColor("#2C3347")
@@ -2243,6 +2261,25 @@ class MainActivity : AppCompatActivity() {
                 CYAN_D = Color.parseColor("#0097D6"); GRAY = Color.parseColor("#9AA0B4")
             }
         }
+        val custom = getSharedPreferences("theme", Context.MODE_PRIVATE)
+            .getString("accent", null)
+        if (!custom.isNullOrEmpty()) {
+            try {
+                ACCENT = Color.parseColor(custom)
+                CYAN = ACCENT
+                CYAN_D = darker(ACCENT)
+            } catch (e: Exception) {
+            }
+        }
+    }
+
+    private fun darker(c: Int): Int {
+        val f = 0.72f
+        return Color.rgb(
+            (Color.red(c) * f).toInt(),
+            (Color.green(c) * f).toInt(),
+            (Color.blue(c) * f).toInt()
+        )
     }
 
     private fun dataSaverEnabled(): Boolean =
@@ -2256,8 +2293,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showSettingsDialog() {
-        val names = arrayOf("Nuvex", "Océan", "Soleil", "Forêt")
-        val values = arrayOf("nuvex", "ocean", "sunset", "forest")
+        val names = arrayOf("Nuvex", "Océan", "Soleil", "Forêt", "Noir", "Violet", "Rubis")
+        val values = arrayOf("nuvex", "ocean", "sunset", "forest", "noir", "violet", "rubis")
         val current = getSharedPreferences("theme", Context.MODE_PRIVATE)
             .getString("name", "nuvex") ?: "nuvex"
         var dialog: AlertDialog? = null
@@ -2281,6 +2318,43 @@ class MainActivity : AppCompatActivity() {
                 }
             }.tvFocus(18)
             themeRow.addView(b, lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(6) })
+        }
+        val currentAccent = getSharedPreferences("theme", Context.MODE_PRIVATE)
+            .getString("accent", null)
+        val accents = listOf(
+            "Auto" to null,
+            "Cyan" to "#00E5FF",
+            "Violet" to "#7C4DFF",
+            "Bleu" to "#2196F3",
+            "Vert" to "#00C853",
+            "Orange" to "#FF7043",
+            "Rose" to "#F50057",
+            "Or" to "#FFC107"
+        )
+        val accentRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        accents.forEach { (accentName, hex) ->
+            val selected = if (hex == null) currentAccent == null else currentAccent == hex
+            val swatch = View(this).apply {
+                background = if (hex == null) gradientBg(18) else round(Color.parseColor(hex), 18)
+            }
+            val container = FrameLayout(this).apply {
+                if (selected) background = outline(Color.WHITE, 22)
+                setPadding(dp(3), dp(3), dp(3), dp(3))
+                addView(swatch, lp(dp(32), dp(32), 0f, 0))
+                setOnClickListener {
+                    dialog?.dismiss()
+                    val e = getSharedPreferences("theme", Context.MODE_PRIVATE).edit()
+                    if (hex == null) e.remove("accent") else e.putString("accent", hex)
+                    e.apply()
+                    applyTheme(current)
+                    showSection(currentSectionMode)
+                    toast(if (hex == null) "Accent : couleur du thème" else "Accent : $accentName")
+                }
+            }.tvFocus(10)
+            accentRow.addView(
+                container,
+                lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(6) }
+            )
         }
         val dataCheck = CheckBox(this).apply {
             text = "Économiser les données (réseau mobile)"
@@ -2314,7 +2388,18 @@ class MainActivity : AppCompatActivity() {
                 label("Thème de couleurs", 15f).apply { typeface = Typeface.DEFAULT_BOLD },
                 lp(MATCH, WRAP, 0f, 0)
             )
-            addView(themeRow, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(8) })
+            addView(
+                HorizontalScrollView(this).apply { addView(themeRow) },
+                lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(8) }
+            )
+            addView(
+                label("Couleur d'accent", 15f).apply { typeface = Typeface.DEFAULT_BOLD },
+                lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(16) }
+            )
+            addView(
+                HorizontalScrollView(this).apply { addView(accentRow) },
+                lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(8) }
+            )
             addView(dataCheck, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(16) })
             addView(exportBtn, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(16) })
             addView(importBtn, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(8) })
