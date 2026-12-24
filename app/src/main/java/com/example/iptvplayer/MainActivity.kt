@@ -1585,9 +1585,9 @@ class MainActivity : AppCompatActivity() {
         }
 
         var epgJob: Job? = null
-        fun loadEpg(channelId: String) {
+        fun loadEpg(item: XItem) {
             epgJob?.cancel()
-            val cached = cacheEpg[channelId]
+            val cached = cacheEpg[item.id]
             if (cached != null) {
                 showEpg(cached)
                 return
@@ -1598,17 +1598,22 @@ class MainActivity : AppCompatActivity() {
                 lp(MATCH, WRAP, 0f, 0)
             )
             epgJob = scope.launch {
-                try {
-                    val programs = withContext(Dispatchers.IO) { a.shortEpg(channelId) }
-                    cacheEpg[channelId] = programs
-                    showEpg(programs)
+                var programs = try {
+                    withContext(Dispatchers.IO) { a.shortEpg(item.id) }
                 } catch (e: Exception) {
-                    epgList.removeAllViews()
-                    epgList.addView(
-                        label("Programme indisponible", 13f, GRAY),
-                        lp(MATCH, WRAP, 0f, 0)
-                    )
+                    emptyList()
                 }
+                if (programs.isEmpty()) {
+                    programs = try {
+                        withContext(Dispatchers.IO) {
+                            InternetEpg.load(item.name, all.map { it.name })
+                        }
+                    } catch (e: Exception) {
+                        emptyList()
+                    }
+                }
+                cacheEpg[item.id] = programs
+                showEpg(programs)
             }
         }
 
@@ -1775,7 +1780,7 @@ class MainActivity : AppCompatActivity() {
             liveId = ch.id
             addRecent("live:${ch.id}")
             play(a.liveUrl(ch.id), null)
-            loadEpg(ch.id)
+            loadEpg(ch)
             itemsView.setSelection(n)
             toast(ch.name)
         }
@@ -2723,7 +2728,7 @@ class MainActivity : AppCompatActivity() {
                         liveIndex = pos
                         addRecent("live:${item.id}")
                         play(a.liveUrl(item.id), null)
-                        loadEpg(item.id)
+                        loadEpg(item)
                     }
                 } else {
                     openDetail(item)
