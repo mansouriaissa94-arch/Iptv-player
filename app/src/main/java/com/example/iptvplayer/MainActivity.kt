@@ -632,7 +632,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun buildRail(
         current: String,
-        onFavorites: () -> Unit,
         onAccounts: () -> Unit,
         go: (String) -> Unit
     ): LinearLayout {
@@ -651,7 +650,6 @@ class MainActivity : AppCompatActivity() {
         add(railButton("tv", current == "live") { if (current != "live") go("live") })
         add(railButton("clapper", current == "vod") { if (current != "vod") go("vod") })
         add(railButton("reel", current == "series") { if (current != "series") go("series") })
-        add(railButton("user", false) { onFavorites() })
         add(railButton("users", false) { onAccounts() })
         add(railButton("exit", false) { showLogin(false) })
         return rail
@@ -1608,18 +1606,8 @@ class MainActivity : AppCompatActivity() {
             catAdapter.notifyDataSetChanged()
         }
 
-        fun showFavorites() {
-            selected = 0
-            refreshCats()
-            refresh()
-            val n = (getSharedPreferences("xtream", Context.MODE_PRIVATE)
-                .getString("name", "") ?: "").trim()
-            toast(if (n.isEmpty()) "Vos favoris" else "Bonjour $n : vos favoris")
-        }
-
         val rail = buildRail(
             mode,
-            { showFavorites() },
             { showAccounts { showSection(mode) } },
             { showSection(it) }
         )
