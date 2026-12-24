@@ -2389,7 +2389,7 @@ class MainActivity : AppCompatActivity() {
                 lp(MATCH, WRAP, 0f, 0)
             )
             addView(
-                HorizontalScrollView(this).apply { addView(themeRow) },
+                HorizontalScrollView(this@MainActivity).apply { addView(themeRow) },
                 lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(8) }
             )
             addView(
@@ -2397,7 +2397,7 @@ class MainActivity : AppCompatActivity() {
                 lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(16) }
             )
             addView(
-                HorizontalScrollView(this).apply { addView(accentRow) },
+                HorizontalScrollView(this@MainActivity).apply { addView(accentRow) },
                 lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(8) }
             )
             addView(dataCheck, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(16) })
@@ -3908,7 +3908,7 @@ class MainActivity : AppCompatActivity() {
             }
             val epList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             val seasonRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            val seasonScroll = HorizontalScrollView(this).apply {
+            val seasonScroll = HorizontalScrollView(this@MainActivity).apply {
                 isHorizontalScrollBarEnabled = false
                 if (tvMode) descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
                 addView(seasonRow, FrameLayout.LayoutParams(WRAP, WRAP))
