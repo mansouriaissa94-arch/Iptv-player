@@ -50,7 +50,6 @@ import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
-import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
@@ -1940,9 +1939,6 @@ class MainActivity : AppCompatActivity() {
                         .apply { setMargins(dp(24), 0, 0, 0) }
                 )
             }
-            val modeSpinner = ProgressBar(this, null, android.R.attr.progressBarStyleSmall).apply {
-                indeterminateTintList = ColorStateList.valueOf(CYAN)
-            }
             val modeText = TextView(this).apply {
                 textSize = 14f
                 setTextColor(Color.WHITE)
@@ -1951,8 +1947,7 @@ class MainActivity : AppCompatActivity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 background = round(Color.parseColor("#E6181C26"), 18)
-                setPadding(dp(14), dp(8), dp(18), dp(8))
-                addView(modeSpinner, lp(dp(24), dp(24), 0f, 0).apply { rightMargin = dp(10) })
+                setPadding(dp(18), dp(8), dp(18), dp(8))
                 addView(modeText)
                 visibility = View.GONE
             }
