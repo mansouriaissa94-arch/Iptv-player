@@ -865,7 +865,7 @@ class MainActivity : AppCompatActivity() {
                     val f = g.getTrackFormat(i)
                     val labelOk = !label.isNullOrEmpty() && f.label == label
                     val langOk = !lang.isNullOrEmpty() && f.language == lang
-                    if (labelOk || langOk) return g to i
+                    if (labelOk || langOk) return g.mediaTrackGroup to i
                 }
             }
             return null
