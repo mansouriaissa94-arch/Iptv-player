@@ -50,6 +50,7 @@ import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
@@ -1939,6 +1940,37 @@ class MainActivity : AppCompatActivity() {
                         .apply { setMargins(dp(24), 0, 0, 0) }
                 )
             }
+            val modeSpinner = ProgressBar(this, null, android.R.attr.progressBarStyleSmall).apply {
+                indeterminateTintList = ColorStateList.valueOf(CYAN)
+            }
+            val modeText = TextView(this).apply {
+                textSize = 14f
+                setTextColor(Color.WHITE)
+            }
+            val modePill = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = round(Color.parseColor("#E6181C26"), 18)
+                setPadding(dp(14), dp(8), dp(18), dp(8))
+                addView(modeSpinner, lp(dp(24), dp(24), 0f, 0).apply { rightMargin = dp(10) })
+                addView(modeText)
+                visibility = View.GONE
+            }
+            box.addView(
+                modePill,
+                FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM)
+                    .apply { bottomMargin = dp(110) }
+            )
+            var modePillJob: Job? = null
+            fun showModePill(text: String) {
+                modeText.text = text
+                modePill.visibility = View.VISIBLE
+                modePillJob?.cancel()
+                modePillJob = scope.launch {
+                    delay(1500)
+                    modePill.visibility = View.GONE
+                }
+            }
             setScreen(box, Color.BLACK)
             overlay.visibility = View.GONE
             overlay.alpha = 0f
@@ -2055,7 +2087,7 @@ class MainActivity : AppCompatActivity() {
             aspectBtn.setOnClickListener {
                 modeIndex = (modeIndex + 1) % modes.size
                 pv.resizeMode = modes[modeIndex].first
-                toast(modes[modeIndex].second)
+                showModePill(modes[modeIndex].second)
                 poke()
             }
             speedBtn.setOnClickListener {
