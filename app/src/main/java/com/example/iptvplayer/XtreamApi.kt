@@ -40,8 +40,6 @@ data class XInfo(
 
 class XtreamApi(server: String, user: String, pass: String) {
 
-    var expire: Long? = null
-
     private val user = URLEncoder.encode(user.trim(), "UTF-8")
     private val pass = URLEncoder.encode(pass.trim(), "UTF-8")
 
@@ -62,11 +60,6 @@ class XtreamApi(server: String, user: String, pass: String) {
     fun login(): Boolean {
         val json = JSONObject(get())
         val info = json.optJSONObject("user_info") ?: return false
-        expire = if (info.has("expire") && !info.isNull("expire")) {
-            info.optLong("expire")
-        } else {
-            null
-        }
         return info.optString("auth") == "1"
     }
 

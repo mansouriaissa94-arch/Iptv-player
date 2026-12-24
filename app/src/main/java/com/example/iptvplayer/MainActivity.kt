@@ -2,7 +2,6 @@ package com.example.iptvplayer
 
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
-import android.app.AlertDialog
 import android.app.UiModeManager
 import android.content.Context
 import android.content.Intent
@@ -38,7 +37,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
-import android.view.inputmethod.EditorInfo
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.widget.AbsListView
@@ -62,8 +60,6 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.widget.doAfterTextChanged
-import androidx.media3.common.AudioAttributes
-import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -103,7 +99,6 @@ class MainActivity : AppCompatActivity() {
     private val scope: CoroutineScope = MainScope()
     private var player: ExoPlayer? = null
     private var api: XtreamApi? = null
-    private var multiPlayers: List<ExoPlayer>? = null
     private var onBack: (() -> Unit)? = null
     private var currentKey: String? = null
     private var splashJob: Job? = null
@@ -505,18 +500,6 @@ class MainActivity : AppCompatActivity() {
                     c.drawPath(path, p)
                     if (next) rf.set(16f, 5f, 19f, 19f) else rf.set(5f, 5f, 8f, 19f)
                     c.drawRoundRect(rf, 1f, 1f, p)
-                }
-                "refresh" -> {
-                    stroke(2.2f)
-                    rf.set(4f, 4f, 20f, 20f)
-                    c.drawArc(rf, -40f, 280f, false, p)
-                    fill()
-                    path.reset()
-                    path.moveTo(21f, 3f)
-                    path.lineTo(21f, 10f)
-                    path.lineTo(14f, 6.5f)
-                    path.close()
-                    c.drawPath(path, p)
                 }
                 "pause" -> {
                     fill()
@@ -1412,7 +1395,6 @@ class MainActivity : AppCompatActivity() {
                         .putString("server", server.trim())
                         .putString("user", user.trim())
                         .putString("pass", pass.trim())
-                        .putLong("expire", a.expire ?: 0L)
                         .apply()
                     val acc = Account(name.trim(), server.trim(), user.trim(), pass.trim())
                     val accounts = loadAccounts().toMutableList()
@@ -1430,7 +1412,7 @@ class MainActivity : AppCompatActivity() {
                     cacheEpisodes.clear()
                     cacheEpg.clear()
                     cacheInfo.clear()
-                    showHome()
+                    showSection("vod")
                 } else {
                     toast("Identifiants refusés ou compte expiré")
                 }
@@ -1440,277 +1422,9 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // ---------- Accueil ----------
-
-    private fun showHome() {
-        stopPlayback()
-        val prefs = getSharedPreferences("xtream", Context.MODE_PRIVATE)
-        val logo = ImageView(this).apply { setImageResource(R.drawable.nuvex_icon) }
-        val dateText = label(
-            SimpleDateFormat("EEEE d MMMM yyyy 'à' HH:mm", Locale.getDefault()).format(Date()),
-            13f, GRAY
-        )
-        val userBtn = icon("user", 8).apply {
-            setOnClickListener { showAccounts { showHome() } }
-        }.tvFocus(20)
-        val topBar1 = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), dp(10), dp(14), dp(4))
-            addView(logo, lp(dp(40), dp(40), 0f, 0))
-            addView(gradientTitle("Nuvex", 24f), lp(WRAP, WRAP, 0f, 0).apply { leftMargin = dp(10) })
-            addView(dateText, lp(0, WRAP, 1f, 0).apply { leftMargin = dp(14) })
-            addView(userBtn, lp(dp(44), dp(44), 0f, 0))
-        }
-        val search = field("Rechercher une chaîne...")
-        search.setOnEditorActionListener { _, actionId, _ ->
-            if (actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_ACTION_SEARCH) {
-                val q = search.text.toString().trim()
-                if (q.isNotEmpty()) showSection("live", q)
-            }
-            true
-        }
-        val topBar2 = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(14), dp(0), dp(14), dp(4))
-            addView(search, lp(MATCH, WRAP, 0f, 0))
-        }
-
-        fun card(mode: String, iconKind: String, cardTitle: String): View {
-            val bg = ImageView(this).apply {
-                setImageResource(R.drawable.nuvex_banner)
-                scaleType = ImageView.ScaleType.CENTER_CROP
-            }
-            val scrim = View(this).apply { setBackgroundColor(Color.parseColor("#B30B0D12")) }
-            val ic = icon(iconKind, 10).apply { tint = CYAN }
-            val titleT = TextView(this).apply {
-                text = cardTitle
-                textSize = 18f
-                setTextColor(Color.WHITE)
-                typeface = Typeface.DEFAULT_BOLD
-                gravity = Gravity.CENTER
-            }
-            val content = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                addView(ic, lp(dp(56), dp(56), 0f, 0))
-                addView(titleT, lp(WRAP, WRAP, 0f, 0).apply { topMargin = dp(10) })
-            }
-            val refreshBtn = icon("refresh", 6).apply {
-                background = round(Color.parseColor("#99000000"), 14)
-                setOnClickListener {
-                    when (mode) {
-                        "live" -> {
-                            cacheLiveCats = null
-                            cacheLive = null
-                        }
-                        "vod" -> {
-                            cacheVodCats = null
-                            cacheVod = null
-                        }
-                        else -> {
-                            cacheSeriesCats = null
-                            cacheSeries = null
-                        }
-                    }
-                    showSection(mode)
-                }
-            }.tvFocus(14)
-            return FrameLayout(this).apply {
-                addView(bg, FrameLayout.LayoutParams(MATCH, MATCH))
-                addView(scrim, FrameLayout.LayoutParams(MATCH, MATCH))
-                addView(content, FrameLayout.LayoutParams(MATCH, MATCH))
-                addView(
-                    refreshBtn,
-                    FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply {
-                        setMargins(dp(8), dp(8), dp(8), dp(8))
-                    }
-                )
-                setOnClickListener { showSection(mode) }
-            }.tvFocus(12)
-        }
-
-        val cardsRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(card("live", "tv", "TV EN DIRECT"), lp(0, dp(170), 1f, 4))
-            addView(card("vod", "clapper", "FILMS"), lp(0, dp(170), 1f, 4))
-            addView(card("series", "reel", "SÉRIES"), lp(0, dp(170), 1f, 4))
-        }
-
-        fun homeButton(text: String, onClick: () -> Unit) = TextView(this).apply {
-            this.text = text
-            textSize = 14f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            background = GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(CYAN_D, ACCENT)
-            ).apply { cornerRadius = dp(10).toFloat() }
-            setPadding(dp(16), dp(10), dp(16), dp(10))
-            setOnClickListener { onClick() }
-        }.tvFocus(10)
-
-        val buttonsRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            addView(
-                homeButton("LIVE AVEC EPG") { showSection("live") },
-                lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(10) }
-            )
-            addView(homeButton("MULTI-ECRANS") { showMultiScreen() }, lp(WRAP, WRAP, 0f, 0))
-        }
-
-        val expire = prefs.getLong("expire", 0L)
-        val expireText = if (expire <= 0L) {
-            "Illimité"
-        } else {
-            SimpleDateFormat("d MMMM yyyy", Locale.getDefault()).format(Date(expire * 1000))
-        }
-        val name = prefs.getString("name", "")?.trim().orEmpty()
-        val bottomBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-            addView(label("Expiration : $expireText", 13f, GRAY), lp(0, WRAP, 1f, 0))
-            addView(
-                label("Connecté : ${name.ifEmpty { "?" }}", 13f, GRAY),
-                lp(WRAP, WRAP, 0f, 0)
-            )
-        }
-
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(BG)
-            addView(topBar1, lp(MATCH, WRAP, 0f, 0))
-            addView(topBar2, lp(MATCH, WRAP, 0f, 0))
-            addView(cardsRow, lp(MATCH, 0, 1f, 0).apply { topMargin = dp(8) })
-            addView(buttonsRow, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(12) })
-            addView(bottomBar, lp(MATCH, WRAP, 0f, 0))
-        }
-        setScreen(root)
-        var lastBack = 0L
-        onBack = {
-            val now = System.currentTimeMillis()
-            if (now - lastBack < 2000) {
-                finish()
-            } else {
-                lastBack = now
-                toast("Appuyez encore pour quitter")
-            }
-        }
-    }
-
-    // ---------- Multi-écrans ----------
-
-    private fun showMultiScreen() {
-        stopPlayback()
-        val a = api
-        if (a == null) {
-            showHome()
-            return
-        }
-        val audioAttrs = AudioAttributes.Builder()
-            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
-            .setHandleAudioFocus(false)
-            .build()
-        val players = listOf(
-            ExoPlayer.Builder(this).setAudioAttributes(audioAttrs, false).build(),
-            ExoPlayer.Builder(this).setAudioAttributes(audioAttrs, false).build()
-        )
-        multiPlayers = players
-
-        fun closeMulti() {
-            players.forEach { it.release() }
-            multiPlayers = null
-            showHome()
-        }
-
-        val backBtn = circleIcon("back", 8).apply {
-            setOnClickListener { closeMulti() }
-        }.tvFocus(20)
-        val topBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), dp(10), dp(14), dp(6))
-            addView(backBtn, lp(dp(40), dp(40), 0f, 0))
-            addView(
-                gradientTitle("Multi-écrans", 20f),
-                lp(WRAP, WRAP, 0f, 0).apply { leftMargin = dp(14) }
-            )
-        }
-
-        val channelButtons = arrayOfNulls<TextView>(2)
-
-        fun pickChannel(side: Int) {
-            fun showPicker(list: List<XItem>) {
-                val names = list.map { it.name }.toTypedArray()
-                AlertDialog.Builder(this@MainActivity)
-                    .setTitle("Chaîne ${side + 1}")
-                    .setItems(names) { _, which ->
-                        val ch = list[which]
-                        channelButtons[side]?.text = ch.name
-                        val p = players[side]
-                        p.setMediaItem(MediaItem.fromUri(a.liveUrl(ch.id)), 0L)
-                        p.prepare()
-                        p.play()
-                    }
-                    .show()
-            }
-            val cached = cacheLive
-            if (cached != null) {
-                showPicker(cached)
-            } else {
-                toast("Chargement...")
-                scope.launch {
-                    val list = try {
-                        withContext(Dispatchers.IO) { a.live().also { cacheLive = it } }
-                    } catch (e: Exception) {
-                        emptyList()
-                    }
-                    if (list.isEmpty()) toast("Aucune chaîne disponible") else showPicker(list)
-                }
-            }
-        }
-
-        val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        for (side in 0..1) {
-            val pv = PlayerView(this).apply {
-                player = players[side]
-                setBackgroundColor(Color.BLACK)
-                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-            }
-            val channelBtn = TextView(this).apply {
-                text = "Chaîne ${side + 1} : choisir"
-                textSize = 14f
-                setTextColor(Color.WHITE)
-                gravity = Gravity.CENTER
-                background = round(CARD2, 10)
-                setPadding(dp(10), dp(8), dp(10), dp(8))
-                setOnClickListener { pickChannel(side) }
-            }.tvFocus(10)
-            channelButtons[side] = channelBtn
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                addView(pv, lp(0, dp(200), 1f, 0))
-                addView(channelBtn, lp(dp(150), WRAP, 0f, 0).apply { leftMargin = dp(8) })
-            }
-            rows.addView(row, lp(MATCH, 0, 1f, 0).apply { bottomMargin = dp(8) })
-        }
-
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(BG)
-            addView(topBar, lp(MATCH, WRAP, 0f, 0))
-            addView(rows, lp(MATCH, 0, 1f, 0).apply { setMargins(dp(8), dp(8), dp(8), dp(8)) })
-        }
-        setScreen(content)
-        onBack = { closeMulti() }
-    }
-
     // ---------- Section : TV, Films, Séries ----------
 
-    private fun showSection(mode: String, initialQuery: String = "") {
+    private fun showSection(mode: String) {
         val a = api ?: return
         stopPlayback()
         val live = mode == "live"
@@ -1728,6 +1442,7 @@ class MainActivity : AppCompatActivity() {
         var pillJob: Job? = null
         var detailJob: Job? = null
         var returnAction: (() -> Unit)? = null
+        var lastBack = 0L
         var bgUrl: String? = null
         var liveId: String? = null
         var liveIndex = -1
@@ -1755,7 +1470,6 @@ class MainActivity : AppCompatActivity() {
 
         // ----- Recherche en haut -----
         val search = field("Rechercher...")
-        if (initialQuery.isNotEmpty()) search.setText(initialQuery)
         val topRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -2055,7 +1769,13 @@ class MainActivity : AppCompatActivity() {
             if (fullscreen) {
                 setFullscreen(false)
             } else {
-                showHome()
+                val now = System.currentTimeMillis()
+                if (now - lastBack < 2000) {
+                    finish()
+                } else {
+                    lastBack = now
+                    toast("Appuyez encore pour quitter")
+                }
             }
         }
 
@@ -3219,7 +2939,6 @@ class MainActivity : AppCompatActivity() {
         super.onStop()
         saveProgress()
         player?.pause()
-        multiPlayers?.forEach { it.pause() }
     }
 
     override fun onDestroy() {
@@ -3227,8 +2946,6 @@ class MainActivity : AppCompatActivity() {
         saveProgress()
         player?.release()
         player = null
-        multiPlayers?.forEach { it.release() }
-        multiPlayers = null
         scope.cancel()
     }
 }
