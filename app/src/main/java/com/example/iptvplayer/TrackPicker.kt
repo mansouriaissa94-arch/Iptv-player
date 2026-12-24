@@ -187,12 +187,16 @@ object TrackPicker {
                 for (i in 0 until g.length) {
                     if (!g.isTrackSupported(i)) continue
                     n++
-                    val label = nameOf(g.getTrackFormat(i), n, true)
+                    val f = g.getTrackFormat(i)
+                    val label = nameOf(f, n, true)
                     list.addView(row(label, g.isTrackSelected(i)) {
                         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
                             .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
                             .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, i))
                             .build()
+                        if (activity is MainActivity) {
+                            (activity as MainActivity).saveTrackPrefs(f, true)
+                        }
                     })
                 }
             }
@@ -208,18 +212,25 @@ object TrackPicker {
                 p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
                     .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
                     .build()
+                if (activity is MainActivity) {
+                    (activity as MainActivity).saveTextDisabled()
+                }
             })
             var n = 0
             for (g in text) {
                 for (i in 0 until g.length) {
                     if (!g.isTrackSupported(i)) continue
                     n++
-                    val label = nameOf(g.getTrackFormat(i), n, false)
+                    val f = g.getTrackFormat(i)
+                    val label = nameOf(f, n, false)
                     list.addView(row(label, g.isTrackSelected(i)) {
                         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
                             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
                             .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, i))
                             .build()
+                        if (activity is MainActivity) {
+                            (activity as MainActivity).saveTrackPrefs(f, false)
+                        }
                     })
                 }
             }

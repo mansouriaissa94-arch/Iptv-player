@@ -60,9 +60,14 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.widget.doAfterTextChanged
+import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackGroup
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
@@ -815,6 +820,100 @@ class MainActivity : AppCompatActivity() {
         prefs.edit().putStringSet("set", s).apply()
     }
 
+    fun saveTrackPrefs(f: Format, audio: Boolean) {
+        val e = getSharedPreferences("tracks", Context.MODE_PRIVATE).edit()
+        if (audio) {
+            e.putString("audioLabel", f.label)
+            e.putString("audioLang", f.language)
+        } else {
+            e.putBoolean("textNone", false)
+            e.putString("textLabel", f.label)
+            e.putString("textLang", f.language)
+        }
+        e.apply()
+    }
+
+    fun saveTextDisabled() {
+        getSharedPreferences("tracks", Context.MODE_PRIVATE).edit()
+            .putBoolean("textNone", true).apply()
+    }
+
+    private fun currentTrackFormat(p: ExoPlayer, type: Int): Format? {
+        for (g in p.currentTracks.groups) {
+            if (g.type != type) continue
+            for (i in 0 until g.length) {
+                if (g.isTrackSelected(i)) return g.getTrackFormat(i)
+            }
+        }
+        return null
+    }
+
+    private fun applySavedTracks(tracks: Tracks) {
+        val p = player ?: return
+        val prefs = getSharedPreferences("tracks", Context.MODE_PRIVATE)
+        val audioLabel = prefs.getString("audioLabel", null)
+        val audioLang = prefs.getString("audioLang", null)
+        val textNone = prefs.getBoolean("textNone", false)
+        val textLabel = prefs.getString("textLabel", null)
+        val textLang = prefs.getString("textLang", null)
+
+        fun find(type: Int, label: String?, lang: String?): Pair<TrackGroup, Int>? {
+            for (g in tracks.groups) {
+                if (g.type != type) continue
+                for (i in 0 until g.length) {
+                    if (!g.isTrackSupported(i)) continue
+                    val f = g.getTrackFormat(i)
+                    val labelOk = !label.isNullOrEmpty() && f.label == label
+                    val langOk = !lang.isNullOrEmpty() && f.language == lang
+                    if (labelOk || langOk) return g to i
+                }
+            }
+            return null
+        }
+
+        val b = p.trackSelectionParameters.buildUpon()
+        var changed = false
+
+        if (!audioLabel.isNullOrEmpty() || !audioLang.isNullOrEmpty()) {
+            val cur = currentTrackFormat(p, C.TRACK_TYPE_AUDIO)
+            val already = cur != null && (
+                (!audioLabel.isNullOrEmpty() && cur.label == audioLabel) ||
+                    (!audioLang.isNullOrEmpty() && cur.language == audioLang)
+                )
+            if (!already) {
+                val found = find(C.TRACK_TYPE_AUDIO, audioLabel, audioLang)
+                if (found != null) {
+                    b.setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
+                    b.setOverrideForType(TrackSelectionOverride(found.first, found.second))
+                    changed = true
+                }
+            }
+        }
+
+        if (textNone) {
+            if (currentTrackFormat(p, C.TRACK_TYPE_TEXT) != null) {
+                b.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                changed = true
+            }
+        } else if (!textLabel.isNullOrEmpty() || !textLang.isNullOrEmpty()) {
+            val cur = currentTrackFormat(p, C.TRACK_TYPE_TEXT)
+            val already = cur != null && (
+                (!textLabel.isNullOrEmpty() && cur.label == textLabel) ||
+                    (!textLang.isNullOrEmpty() && cur.language == textLang)
+                )
+            if (!already) {
+                val found = find(C.TRACK_TYPE_TEXT, textLabel, textLang)
+                if (found != null) {
+                    b.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                    b.setOverrideForType(TrackSelectionOverride(found.first, found.second))
+                    changed = true
+                }
+            }
+        }
+
+        if (changed) p.trackSelectionParameters = b.build()
+    }
+
     private fun recentKeys(): List<String> {
         val raw = getSharedPreferences("recent", Context.MODE_PRIVATE)
             .getString("list", "") ?: ""
@@ -998,6 +1097,10 @@ class MainActivity : AppCompatActivity() {
         exo.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
                 toast("Lecture impossible : ${error.errorCodeName}")
+            }
+
+            override fun onTracksChanged(tracks: Tracks) {
+                applySavedTracks(tracks)
             }
         })
         player = exo
