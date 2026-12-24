@@ -2093,7 +2093,7 @@ class MainActivity : AppCompatActivity() {
         }
         val d = AlertDialog.Builder(this)
             .setTitle("Menu")
-            .setView(col)
+            .setView(ScrollView(this).apply { isFillViewport = true; addView(col) })
             .setNegativeButton("Fermer", null)
             .create()
         dialog = d
