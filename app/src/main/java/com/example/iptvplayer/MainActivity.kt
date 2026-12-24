@@ -1020,6 +1020,22 @@ class MainActivity : AppCompatActivity() {
 
     // ---------- Adaptateur des affiches et des chaînes ----------
 
+    private fun gridPosterHeight(): Int = when (
+        getSharedPreferences("ui", Context.MODE_PRIVATE).getString("thumb", "medium")
+    ) {
+        "small" -> dp(120)
+        "large" -> dp(200)
+        else -> dp(150)
+    }
+
+    private fun listRowHeight(): Int = when (
+        getSharedPreferences("ui", Context.MODE_PRIVATE).getString("thumb", "medium")
+    ) {
+        "small" -> dp(48)
+        "large" -> dp(72)
+        else -> dp(56)
+    }
+
     private fun itemAdapter(
         items: List<XItem>,
         asGrid: Boolean,
@@ -1079,7 +1095,7 @@ class MainActivity : AppCompatActivity() {
                     built = LinearLayout(ctx).apply {
                         orientation = LinearLayout.VERTICAL
                         setPadding(dp(4), dp(4), dp(4), dp(4))
-                        addView(posterBox, LinearLayout.LayoutParams(MATCH, dp(150)))
+                        addView(posterBox, LinearLayout.LayoutParams(MATCH, gridPosterHeight()))
                         addView(name, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(4) })
                         addView(sub, lp(MATCH, WRAP, 0f, 0))
                     }
@@ -1090,13 +1106,14 @@ class MainActivity : AppCompatActivity() {
                         addView(name)
                         addView(sub)
                     }
-                    val imgW = if (crop) dp(80) else dp(56)
+                    val rowH = listRowHeight()
+                    val imgW = if (crop) rowH * 10 / 7 else rowH
                     val row = LinearLayout(ctx).apply {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL
                         background = round(Color.parseColor("#CC181C26"), 10)
                         setPadding(dp(8), dp(6), dp(8), dp(6))
-                        addView(img, lp(imgW, dp(56), 0f, 0))
+                        addView(img, lp(imgW, rowH, 0f, 0))
                         addView(texts, lp(0, WRAP, 1f, 0).apply { leftMargin = dp(10) })
                         addView(star, lp(WRAP, WRAP, 0f, 0))
                     }
@@ -2356,6 +2373,70 @@ class MainActivity : AppCompatActivity() {
                 lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(6) }
             )
         }
+        fun settingChip(text: String, selected: Boolean, onClick: () -> Unit) = TextView(this).apply {
+            this.text = text
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            background = if (selected) gradientBg(18) else outline(CARD, 18)
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            setOnClickListener {
+                dialog?.dismiss()
+                onClick()
+            }
+        }.tvFocus(18)
+
+        val displayPref = getSharedPreferences("ui", Context.MODE_PRIVATE)
+            .getString("display", "grid") ?: "grid"
+        val displayRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        displayRow.addView(
+            label("Affichage Films/Séries", 13f, GRAY),
+            lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(10) }
+        )
+        displayRow.addView(
+            settingChip("Grille", displayPref != "list") {
+                getSharedPreferences("ui", Context.MODE_PRIVATE).edit()
+                    .putString("display", "grid").apply()
+                showSection(currentSectionMode)
+                toast("Affichage : grille")
+            },
+            lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(8) }
+        )
+        displayRow.addView(
+            settingChip("Liste", displayPref == "list") {
+                getSharedPreferences("ui", Context.MODE_PRIVATE).edit()
+                    .putString("display", "list").apply()
+                showSection(currentSectionMode)
+                toast("Affichage : liste")
+            }
+        )
+
+        val thumbPref = getSharedPreferences("ui", Context.MODE_PRIVATE)
+            .getString("thumb", "medium") ?: "medium"
+        val thumbRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        thumbRow.addView(
+            label("Taille des vignettes", 13f, GRAY),
+            lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(10) }
+        )
+        listOf("Petite" to "small", "Moyenne" to "medium", "Grande" to "large")
+            .forEach { (chipText, value) ->
+                thumbRow.addView(
+                    settingChip(chipText, thumbPref == value) {
+                        getSharedPreferences("ui", Context.MODE_PRIVATE).edit()
+                            .putString("thumb", value).apply()
+                        showSection(currentSectionMode)
+                        toast("Taille : $chipText")
+                    },
+                    lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(6) }
+                )
+            }
+
         val dataCheck = CheckBox(this).apply {
             text = "Économiser les données (réseau mobile)"
             textSize = 14f
@@ -2400,6 +2481,8 @@ class MainActivity : AppCompatActivity() {
                 HorizontalScrollView(this@MainActivity).apply { addView(accentRow) },
                 lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(8) }
             )
+            addView(displayRow, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(16) })
+            addView(thumbRow, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(12) })
             addView(dataCheck, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(16) })
             addView(exportBtn, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(16) })
             addView(importBtn, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(8) })
@@ -2747,9 +2830,14 @@ class MainActivity : AppCompatActivity() {
         }
 
         // ----- Liste ou grille -----
-        val grid: GridView? = if (live) null else GridView(this).apply {
+        val uiPrefs = getSharedPreferences("ui", Context.MODE_PRIVATE)
+        val grid: GridView? = if (live || uiPrefs.getString("display", "grid") == "list") null else GridView(this).apply {
             numColumns = GridView.AUTO_FIT
-            columnWidth = dp(110)
+            columnWidth = when (uiPrefs.getString("thumb", "medium")) {
+                "small" -> dp(90)
+                "large" -> dp(150)
+                else -> dp(110)
+            }
             stretchMode = GridView.STRETCH_COLUMN_WIDTH
             horizontalSpacing = dp(6)
             verticalSpacing = dp(6)
@@ -2931,7 +3019,7 @@ class MainActivity : AppCompatActivity() {
             }
             val adapter = itemAdapter(
                 shown,
-                asGrid = !live,
+                asGrid = grid != null,
                 crop = !live,
                 showStar = true,
                 favCheck = { isFavorite("$mode:${it.id}") },
