@@ -82,6 +82,9 @@ import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 class MainActivity : AppCompatActivity() {
@@ -115,6 +118,7 @@ class MainActivity : AppCompatActivity() {
     private var cacheVod: List<XItem>? = null
     private var cacheSeries: List<XItem>? = null
     private val cacheEpisodes = mutableMapOf<String, List<XItem>>()
+    private val cacheEpg = mutableMapOf<String, List<XProgram>>()
     private val cacheInfo = mutableMapOf<String, XInfo>()
 
     private val BG = Color.parseColor("#0B0D12")
@@ -1406,6 +1410,7 @@ class MainActivity : AppCompatActivity() {
                     cacheVod = null
                     cacheSeries = null
                     cacheEpisodes.clear()
+                    cacheEpg.clear()
                     cacheInfo.clear()
                     showSection("vod")
                 } else {
@@ -1523,6 +1528,97 @@ class MainActivity : AppCompatActivity() {
             TrackPicker.attach(this, player, playerBox, livePv, 70) { fullscreen }
         } else null
 
+        // ----- Programme TV (EPG) sous la vidéo en direct -----
+        val epgList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val epgPanel: LinearLayout? = if (live) {
+            LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(10), dp(6), dp(10), dp(6))
+                addView(
+                    label("Programme TV", 15f).apply { typeface = Typeface.DEFAULT_BOLD },
+                    lp(MATCH, WRAP, 0f, 0).apply { bottomMargin = dp(6) }
+                )
+                val scroll = ScrollView(this@MainActivity).apply {
+                    addView(epgList, ViewGroup.LayoutParams(MATCH, WRAP))
+                }
+                addView(scroll, lp(MATCH, 0, 1f, 0))
+            }
+        } else null
+
+        fun hhmm(epoch: Long): String {
+            if (epoch <= 0) return ""
+            return SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(epoch * 1000))
+        }
+
+        fun showEpg(programs: List<XProgram>) {
+            epgList.removeAllViews()
+            if (programs.isEmpty()) {
+                epgList.addView(
+                    label("Programme indisponible pour cette chaîne", 13f, GRAY),
+                    lp(MATCH, WRAP, 0f, 0)
+                )
+                return
+            }
+            for (p in programs) {
+                val titleT = TextView(this).apply {
+                    text = p.title
+                    textSize = 14f
+                    setTextColor(if (p.nowPlaying) CYAN else Color.WHITE)
+                    if (p.nowPlaying) typeface = Typeface.DEFAULT_BOLD
+                    maxLines = 2
+                    ellipsize = TextUtils.TruncateAt.END
+                }
+                val timeT = TextView(this).apply {
+                    text = "${hhmm(p.start)} - ${hhmm(p.stop)}"
+                    textSize = 12f
+                    setTextColor(GRAY)
+                }
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    if (p.nowPlaying) background = round(Color.parseColor("#33FFFFFF"), 8)
+                    setPadding(dp(10), dp(6), dp(10), dp(6))
+                    addView(titleT)
+                    addView(timeT)
+                }
+                epgList.addView(row, lp(MATCH, WRAP, 0f, 0).apply { bottomMargin = dp(4) })
+            }
+        }
+
+        var epgJob: Job? = null
+        fun loadEpg(channelId: String) {
+            epgJob?.cancel()
+            val cached = cacheEpg[channelId]
+            if (cached != null) {
+                showEpg(cached)
+                return
+            }
+            epgList.removeAllViews()
+            epgList.addView(
+                label("Chargement du programme...", 13f, GRAY),
+                lp(MATCH, WRAP, 0f, 0)
+            )
+            epgJob = scope.launch {
+                try {
+                    val programs = withContext(Dispatchers.IO) { a.shortEpg(channelId) }
+                    cacheEpg[channelId] = programs
+                    showEpg(programs)
+                } catch (e: Exception) {
+                    epgList.removeAllViews()
+                    epgList.addView(
+                        label("Programme indisponible", 13f, GRAY),
+                        lp(MATCH, WRAP, 0f, 0)
+                    )
+                }
+            }
+        }
+
+        if (live) {
+            epgList.addView(
+                label("Sélectionnez une chaîne pour voir son programme", 13f, GRAY),
+                lp(MATCH, WRAP, 0f, 0)
+            )
+        }
+
         fun refresh() {
             val q = search.text.toString().trim()
             val cid = entries[selected].first
@@ -1617,7 +1713,12 @@ class MainActivity : AppCompatActivity() {
             addView(catList, lp(dp(190), MATCH, 0f, 2))
             if (playerBox != null) {
                 addView(itemsView, lp(0, MATCH, 4f, 2))
-                addView(playerBox, lp(0, MATCH, 5f, 4))
+                val rightCol = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                }
+                rightCol.addView(playerBox, lp(MATCH, 0, 3f, 4))
+                epgPanel?.let { rightCol.addView(it, lp(MATCH, 0, 2f, 4)) }
+                addView(rightCol, lp(0, MATCH, 5f, 4))
             } else {
                 addView(itemsView, lp(0, MATCH, 1f, 4))
             }
@@ -1644,6 +1745,7 @@ class MainActivity : AppCompatActivity() {
             topRow.visibility = if (on) View.GONE else View.VISIBLE
             catList.visibility = if (on) View.GONE else View.VISIBLE
             itemsView.visibility = if (on) View.GONE else View.VISIBLE
+            epgPanel?.visibility = if (on) View.GONE else View.VISIBLE
             fsButton.text = if (on) "✕" else "⛶"
             liveTrackBtn?.visibility = if (on) View.GONE else View.VISIBLE
         }
@@ -1673,6 +1775,7 @@ class MainActivity : AppCompatActivity() {
             liveId = ch.id
             addRecent("live:${ch.id}")
             play(a.liveUrl(ch.id), null)
+            loadEpg(ch.id)
             itemsView.setSelection(n)
             toast(ch.name)
         }
@@ -2620,6 +2723,7 @@ class MainActivity : AppCompatActivity() {
                         liveIndex = pos
                         addRecent("live:${item.id}")
                         play(a.liveUrl(item.id), null)
+                        loadEpg(item.id)
                     }
                 } else {
                     openDetail(item)

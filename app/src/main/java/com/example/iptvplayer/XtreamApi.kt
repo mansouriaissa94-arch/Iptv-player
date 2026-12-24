@@ -17,6 +17,13 @@ data class XItem(
     val season: Int? = null
 )
 
+data class XProgram(
+    val title: String,
+    val start: Long,
+    val stop: Long,
+    val nowPlaying: Boolean
+)
+
 data class XInfo(
     val name: String? = null,
     val poster: String? = null,
@@ -81,6 +88,23 @@ class XtreamApi(server: String, user: String, pass: String) {
     fun episodes(seriesId: String): List<XItem> {
         val json = JSONObject(get("get_series_info", "&series_id=$seriesId"))
         return parseEpisodes(json)
+    }
+
+    // Programme court d'une chaîne en direct (en cours + à venir)
+    fun shortEpg(streamId: String): List<XProgram> {
+        val json = JSONObject(get("get_short_epg", "&stream_id=$streamId"))
+        val arr = json.optJSONArray("epg") ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val title = o.optString("title").trim()
+            if (title.isEmpty()) return@mapNotNull null
+            XProgram(
+                title = title,
+                start = o.optLong("start_timestamp"),
+                stop = o.optLong("stop_timestamp"),
+                nowPlaying = o.optString("now_playing") == "1"
+            )
+        }
     }
 
     fun liveUrl(id: String) = "$base/live/$user/$pass/$id.m3u8"
