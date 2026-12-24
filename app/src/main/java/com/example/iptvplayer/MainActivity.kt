@@ -1607,6 +1607,165 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun showGuide(channelId: String?, channelName: String?) {
+        val a = api ?: return
+        val backBtn = circleIcon("back", 8).apply {
+            setOnClickListener { showSection("live") }
+        }.tvFocus(20)
+        val titleT = TextView(this).apply {
+            text = "Guide TV"
+            textSize = 20f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        val listCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val channelBtn = TextView(this).apply {
+            text = channelName ?: "Choisir une chaîne"
+            textSize = 14f
+            setTextColor(CYAN)
+            gravity = Gravity.CENTER
+            background = round(CARD2, 10)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }.tvFocus(10)
+
+        fun showProgrammes(programs: List<XProgram>) {
+            listCol.removeAllViews()
+            val nowSec = System.currentTimeMillis() / 1000
+            val weekEnd = nowSec + 7 * 24 * 3600
+            val visible = programs.filter { it.stop >= nowSec - 3600 && it.start <= weekEnd }
+            if (visible.isEmpty()) {
+                listCol.addView(
+                    label("Aucun programme disponible pour cette chaîne", 13f, GRAY),
+                    lp(MATCH, WRAP, 0f, 0)
+                )
+                return
+            }
+            val dayFormat = SimpleDateFormat("EEEE d MMMM", Locale.FRENCH)
+            val keyFormat = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT)
+            val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
+            val todayKey = keyFormat.format(Date())
+            val tomorrowKey = keyFormat.format(Date(System.currentTimeMillis() + 86400000L))
+            var lastDay = ""
+            for (p in visible) {
+                val startMs = p.start * 1000
+                val dayKey = keyFormat.format(Date(startMs))
+                if (dayKey != lastDay) {
+                    lastDay = dayKey
+                    val dayLabel = when (dayKey) {
+                        todayKey -> "Aujourd'hui"
+                        tomorrowKey -> "Demain"
+                        else -> dayFormat.format(Date(startMs))
+                    }
+                    listCol.addView(
+                        label(dayLabel, 15f).apply {
+                            typeface = Typeface.DEFAULT_BOLD
+                            setPadding(dp(4), dp(14), dp(4), dp(6))
+                        },
+                        lp(MATCH, WRAP, 0f, 0)
+                    )
+                }
+                val onAir = p.start <= nowSec && p.stop > nowSec
+                val nameT = TextView(this).apply {
+                    text = p.title
+                    textSize = 14f
+                    setTextColor(if (onAir) CYAN else Color.WHITE)
+                    if (onAir) typeface = Typeface.DEFAULT_BOLD
+                    maxLines = 2
+                    ellipsize = TextUtils.TruncateAt.END
+                }
+                val timeT = TextView(this).apply {
+                    text = "${timeFormat.format(Date(startMs))} - ${timeFormat.format(Date(p.stop * 1000))}"
+                    textSize = 12f
+                    setTextColor(GRAY)
+                }
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    if (onAir) background = round(Color.parseColor("#33FFFFFF"), 8)
+                    setPadding(dp(10), dp(6), dp(10), dp(6))
+                    addView(nameT)
+                    addView(timeT)
+                }
+                listCol.addView(row, lp(MATCH, WRAP, 0f, 0).apply { bottomMargin = dp(4) })
+            }
+        }
+
+        fun load(name: String) {
+            channelBtn.text = name
+            listCol.removeAllViews()
+            listCol.addView(label("Chargement du guide...", 13f, GRAY), lp(MATCH, WRAP, 0f, 0))
+            scope.launch {
+                val names = (cacheLive ?: emptyList()).map { it.name }
+                val programs = try {
+                    withContext(Dispatchers.IO) { InternetEpg.load(name, names) }
+                } catch (e: Exception) {
+                    listCol.removeAllViews()
+                    listCol.addView(
+                        label("Guide internet inaccessible (${e.javaClass.simpleName})", 13f, GRAY),
+                        lp(MATCH, WRAP, 0f, 0)
+                    )
+                    return@launch
+                }
+                showProgrammes(programs)
+            }
+        }
+
+        fun pickDialog(list: List<XItem>) {
+            AlertDialog.Builder(this)
+                .setTitle("Chaîne")
+                .setItems(list.map { it.name }.toTypedArray()) { _, which ->
+                    load(list[which].name)
+                }
+                .show()
+        }
+
+        fun pickChannel() {
+            val cached = cacheLive
+            if (cached != null) {
+                pickDialog(cached)
+            } else {
+                toast("Chargement...")
+                scope.launch {
+                    val loaded = try {
+                        withContext(Dispatchers.IO) { a.live().also { cacheLive = it } }
+                    } catch (e: Exception) {
+                        emptyList()
+                    }
+                    if (loaded.isEmpty()) toast("Aucune chaîne disponible") else pickDialog(loaded)
+                }
+            }
+        }
+
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(10), dp(14), dp(6))
+            addView(backBtn, lp(dp(40), dp(40), 0f, 0))
+            addView(titleT, lp(WRAP, WRAP, 0f, 0).apply { leftMargin = dp(14) })
+            addView(channelBtn, lp(0, WRAP, 1f, 0).apply { leftMargin = dp(14) })
+        }
+        val scroll = ScrollView(this).apply {
+            addView(listCol, ViewGroup.LayoutParams(MATCH, WRAP))
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(BG)
+            addView(topBar, lp(MATCH, WRAP, 0f, 0))
+            addView(scroll, lp(MATCH, 0, 1f, 0).apply { setMargins(dp(8), dp(4), dp(8), dp(8)) })
+        }
+        setScreen(content)
+        onBack = { showSection("live") }
+        channelBtn.setOnClickListener { pickChannel() }
+        val initialName = channelName ?: cacheLive?.firstOrNull { it.id == channelId }?.name
+        if (!initialName.isNullOrEmpty()) {
+            load(initialName)
+        } else {
+            listCol.addView(
+                label("Choisissez une chaîne pour voir son guide", 13f, GRAY),
+                lp(MATCH, WRAP, 0f, 0)
+            )
+        }
+    }
+
     private fun showSection(mode: String) {
         val a = api ?: return
         currentSectionMode = mode
@@ -1661,12 +1820,24 @@ class MainActivity : AppCompatActivity() {
             background = round(Color.parseColor("#99000000"), 8)
             setPadding(dp(12), dp(6), dp(12), dp(6))
         }.tvFocus(8)
+        val guideBtn = TextView(this).apply {
+            text = "📅"
+            textSize = 20f
+            setTextColor(Color.WHITE)
+            background = round(Color.parseColor("#99000000"), 8)
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            setOnClickListener {
+                val item = all.firstOrNull { it.id == liveId } ?: all.firstOrNull()
+                showGuide(item?.id, item?.name)
+            }
+        }.tvFocus(8)
         val topRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(8), dp(8), dp(8), dp(4))
             addView(search, lp(0, WRAP, 1f, 0))
             addView(numBtn, lp(WRAP, WRAP, 0f, 0).apply { leftMargin = dp(8) })
+            addView(guideBtn, lp(WRAP, WRAP, 0f, 0).apply { leftMargin = dp(8) })
         }
 
         // ----- Liste ou grille -----
