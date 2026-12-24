@@ -2,6 +2,7 @@ package com.example.iptvplayer
 
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
+import android.app.AlertDialog
 import android.app.UiModeManager
 import android.content.Context
 import android.content.Intent
@@ -970,7 +971,8 @@ class MainActivity : AppCompatActivity() {
         showStar: Boolean,
         favCheck: (XItem) -> Boolean,
         onStar: (XItem) -> Unit,
-        subOf: (XItem) -> String
+        subOf: (XItem) -> String,
+        numbers: Map<String, Int>? = null
     ): BaseAdapter = object : BaseAdapter() {
         override fun getCount() = items.size
         override fun getItem(position: Int) = items[position]
@@ -1056,7 +1058,8 @@ class MainActivity : AppCompatActivity() {
             }
 
             val item = items[position]
-            holder.name.text = item.name
+            val num = numbers?.get(item.id)
+            holder.name.text = if (num != null) "$num. ${item.name}" else item.name
             val s = subOf(item)
             holder.sub.text = s
             holder.sub.visibility = if (s.isEmpty()) View.GONE else View.VISIBLE
@@ -1589,11 +1592,19 @@ class MainActivity : AppCompatActivity() {
 
         // ----- Recherche en haut -----
         val search = field("Rechercher...")
+        val numBtn = TextView(this).apply {
+            text = "#"
+            textSize = 20f
+            setTextColor(Color.WHITE)
+            background = round(Color.parseColor("#99000000"), 8)
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+        }.tvFocus(8)
         val topRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(8), dp(8), dp(8), dp(4))
             addView(search, lp(0, WRAP, 1f, 0))
+            addView(numBtn, lp(WRAP, WRAP, 0f, 0).apply { leftMargin = dp(8) })
         }
 
         // ----- Liste ou grille -----
@@ -1784,7 +1795,8 @@ class MainActivity : AppCompatActivity() {
                 },
                 subOf = { item ->
                     if (mode == "vod") resumeText("vod:${item.id}") else ""
-                }
+                },
+                numbers = if (live) all.mapIndexed { i, it -> it.id to i + 1 }.toMap() else null
             )
             itemsView.setAdapter(adapter)
             if (!live) setBackdrop(shown.firstOrNull()?.icon)
@@ -1835,6 +1847,95 @@ class MainActivity : AppCompatActivity() {
         fun refreshCats() {
             catAdapter.notifyDataSetChanged()
         }
+
+        fun goToChannelNumber(n: Int) {
+            if (!live || n <= 0 || n > all.size) {
+                toast("Numéro de chaîne invalide")
+                return
+            }
+            val item = all[n - 1]
+            val allIdx = entries.indexOfFirst { it.first == CAT_ALL }
+            if (allIdx >= 0 && selected != allIdx) {
+                selected = allIdx
+                refreshCats()
+                refresh()
+            }
+            val pos = shown.indexOfFirst { it.id == item.id }
+            if (pos < 0) return
+            liveId = item.id
+            liveIndex = pos
+            addRecent("live:${item.id}")
+            play(a.liveUrl(item.id), null)
+            loadEpg(item)
+            itemsView.setSelection(pos)
+            toast(item.name)
+        }
+
+        fun showChannelNumberDialog() {
+            val input = EditText(this).apply {
+                hint = "Numéro de chaîne"
+                inputType = InputType.TYPE_CLASS_NUMBER
+                setPadding(dp(16), dp(10), dp(16), dp(10))
+            }
+            AlertDialog.Builder(this)
+                .setTitle("Aller à la chaîne")
+                .setView(input)
+                .setPositiveButton("OK") { _, _ ->
+                    goToChannelNumber(input.text.toString().toIntOrNull() ?: 0)
+                }
+                .setNegativeButton("Annuler", null)
+                .show()
+        }
+
+        var numBuffer = ""
+        var numJob: Job? = null
+        fun numberKeys(e: KeyEvent): Boolean {
+            val digit = when (e.keyCode) {
+                KeyEvent.KEYCODE_0 -> "0"
+                KeyEvent.KEYCODE_1 -> "1"
+                KeyEvent.KEYCODE_2 -> "2"
+                KeyEvent.KEYCODE_3 -> "3"
+                KeyEvent.KEYCODE_4 -> "4"
+                KeyEvent.KEYCODE_5 -> "5"
+                KeyEvent.KEYCODE_6 -> "6"
+                KeyEvent.KEYCODE_7 -> "7"
+                KeyEvent.KEYCODE_8 -> "8"
+                KeyEvent.KEYCODE_9 -> "9"
+                else -> null
+            }
+            if (digit != null) {
+                numBuffer += digit
+                numJob?.cancel()
+                numJob = scope.launch {
+                    delay(2000)
+                    if (numBuffer.isNotEmpty()) {
+                        val n = numBuffer.toInt()
+                        numBuffer = ""
+                        goToChannelNumber(n)
+                    }
+                }
+                toast("Numéro : $numBuffer")
+                return true
+            }
+            if (numBuffer.isNotEmpty()) {
+                when (e.keyCode) {
+                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                        val n = numBuffer.toInt()
+                        numBuffer = ""
+                        numJob?.cancel()
+                        goToChannelNumber(n)
+                        return true
+                    }
+                    KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_BACK -> {
+                        numBuffer = numBuffer.dropLast(1)
+                        return true
+                    }
+                }
+            }
+            return false
+        }
+
+        numBtn.setOnClickListener { showChannelNumberDialog() }
 
         val rail = buildRail(
             mode,
@@ -2901,7 +3002,7 @@ class MainActivity : AppCompatActivity() {
 
         setScreen(root)
         onBack = sectionBack
-        keyHandler = if (live && tvMode) liveKeys else null
+        keyHandler = if (live && tvMode) { e -> numberKeys(e) || liveKeys(e) } else null
         refreshCats()
 
         val cachedCats = when (mode) {
