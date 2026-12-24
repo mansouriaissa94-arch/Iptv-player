@@ -1611,6 +1611,7 @@ class MainActivity : AppCompatActivity() {
         }
         val audioAttrs = AudioAttributes.Builder()
             .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+            .setHandleAudioFocus(false)
             .build()
         val players = listOf(
             ExoPlayer.Builder(this).setAudioAttributes(audioAttrs, false).build(),
