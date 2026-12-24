@@ -4,44 +4,64 @@ import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.Normalizer
 import java.text.SimpleDateFormat
 import java.util.Locale
+import kotlin.math.abs
 
 object InternetEpg {
 
     private const val EPG_URL = "https://iptv-epg.org/files/epg-fr.xml"
 
-    private var parsed: Map<String, List<XProgram>>? = null
+    private val stopWords = setOf("fr", "hd", "sd", "4k", "uhd", "tv")
 
-    private fun normalize(s: String): String =
-        s.lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }
+    private var parsed: List<Pair<Set<String>, List<XProgram>>>? = null
+
+    private fun stripAccents(s: String): String =
+        Normalizer.normalize(s, Normalizer.Form.NFD)
+            .replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
+
+    private fun tokens(s: String): Set<String> =
+        stripAccents(s).lowercase(Locale.ROOT)
+            .replace(Regex("(?<=[a-z])(?=[0-9])|(?<=[0-9])(?=[a-z])"), " ")
+            .replace(Regex("[^a-z0-9]+"), " ")
+            .split(" ")
+            .filter { it.isNotBlank() && it !in stopWords }
+            .toSet()
+
+    private fun tokenEq(a: String, b: String): Boolean =
+        a == b || (a.length >= 4 && b.length >= 4 &&
+            (a.startsWith(b) || b.startsWith(a)))
+
+    private fun matches(a: Set<String>, b: Set<String>): Boolean {
+        if (a == b) return true
+        if (a.isEmpty() || b.isEmpty()) return false
+        val small = if (a.size <= b.size) a else b
+        val big = if (a.size <= b.size) b else a
+        return small.all { st -> big.any { bt -> tokenEq(st, bt) } }
+    }
 
     @Synchronized
     fun load(channelName: String, allNames: List<String>): List<XProgram> {
         if (parsed == null) {
-            parsed = try {
-                parse(allNames)
-            } catch (e: Exception) {
-                emptyMap()
-            }
+            parsed = parse(allNames)
         }
-        val map = parsed ?: return emptyList()
-        val key = normalize(channelName)
-        map[key]?.let { return it }
-        for ((k, v) in map) {
-            if (k.length >= 5 && key.length >= 5 && (k in key || key in k)) return v
-        }
-        return emptyList()
+        val list = parsed ?: return emptyList()
+        val t = tokens(channelName)
+        list.firstOrNull { it.first == t }?.let { return it.second }
+        return list.filter { matches(it.first, t) }
+            .minByOrNull { abs(it.first.size - t.size) }
+            ?.second ?: emptyList()
     }
 
-    private fun parse(names: List<String>): Map<String, List<XProgram>> {
-        val wanted = names.map { normalize(it) }.toSet()
-        if (wanted.isEmpty()) return emptyMap()
+    private fun parse(names: List<String>): List<Pair<Set<String>, List<XProgram>>> {
+        val wanted = names.map { tokens(it) }.filter { it.isNotEmpty() }.toSet()
+        if (wanted.isEmpty()) return emptyList()
         val conn = URL(EPG_URL).openConnection() as HttpURLConnection
         conn.connectTimeout = 15000
         conn.readTimeout = 60000
-        val idToKey = mutableMapOf<String, String>()
-        val result = mutableMapOf<String, MutableList<XProgram>>()
+        val idToTokens = mutableMapOf<String, Set<String>>()
+        val result = mutableMapOf<Set<String>, MutableList<XProgram>>()
         val now = System.currentTimeMillis() / 1000
         conn.inputStream.buffered().use { stream ->
             val parser = XmlPullParserFactory.newInstance().newPullParser()
@@ -58,10 +78,7 @@ object InternetEpg {
                         "channel" -> channelId = parser.getAttributeValue(null, "id")
                         "display-name" -> {
                             val id = channelId
-                            if (id != null) {
-                                val key = normalize(parser.nextText())
-                                if (key in wanted) idToKey[id] = key
-                            }
+                            if (id != null) idToTokens[id] = tokens(parser.nextText())
                         }
                         "programme" -> {
                             progChannel = parser.getAttributeValue(null, "channel")
@@ -76,12 +93,12 @@ object InternetEpg {
                     XmlPullParser.END_TAG -> when (parser.name) {
                         "channel" -> channelId = null
                         "programme" -> {
-                            val key = progChannel?.let { idToKey[it] }
+                            val t = progChannel?.let { idToTokens[it] }
                             val title = progTitle
-                            if (key != null && title != null && progStart > 0 &&
-                                progStop >= now - 3600
+                            if (t != null && title != null && progStart > 0 &&
+                                progStop >= now - 3600 && wanted.any { matches(it, t) }
                             ) {
-                                result.getOrPut(key) { mutableListOf() }.add(
+                                result.getOrPut(t) { mutableListOf() }.add(
                                     XProgram(
                                         title = title,
                                         start = progStart,
@@ -98,7 +115,7 @@ object InternetEpg {
                 event = parser.next()
             }
         }
-        return result
+        return result.map { it.key to it.value }
     }
 
     private fun parseDate(s: String?): Long {

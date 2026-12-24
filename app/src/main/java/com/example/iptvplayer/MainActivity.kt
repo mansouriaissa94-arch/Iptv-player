@@ -1604,12 +1604,17 @@ class MainActivity : AppCompatActivity() {
                     emptyList()
                 }
                 if (programs.isEmpty()) {
-                    programs = try {
-                        withContext(Dispatchers.IO) {
+                    try {
+                        programs = withContext(Dispatchers.IO) {
                             InternetEpg.load(item.name, all.map { it.name })
                         }
                     } catch (e: Exception) {
-                        emptyList()
+                        epgList.removeAllViews()
+                        epgList.addView(
+                            label("Guide internet inaccessible (${e.javaClass.simpleName})", 13f, GRAY),
+                            lp(MATCH, WRAP, 0f, 0)
+                        )
+                        return@launch
                     }
                 }
                 cacheEpg[item.id] = programs
