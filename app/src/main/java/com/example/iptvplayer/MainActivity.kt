@@ -1410,7 +1410,7 @@ class MainActivity : AppCompatActivity() {
                     toast("Identifiants refusés ou compte expiré")
                 }
             } catch (e: Exception) {
-                toast("Erreur : ${e.message}")
+                toast("Erreur : ${netError(e)}")
             }
         }
     }
@@ -2551,7 +2551,7 @@ class MainActivity : AppCompatActivity() {
                             fill(info)
                             fillEpisodes(eps)
                         } catch (e: Exception) {
-                            toast("Erreur : ${e.message}")
+                            toast("Erreur : ${netError(e)}")
                         }
                     }
                 }
@@ -2567,7 +2567,7 @@ class MainActivity : AppCompatActivity() {
                         cacheInfo[infoKey] = info
                         fill(info)
                     } catch (e: Exception) {
-                        toast("Erreur : ${e.message}")
+                        toast("Erreur : ${netError(e)}")
                     }
                 }
             }
@@ -2696,7 +2696,7 @@ class MainActivity : AppCompatActivity() {
                     entries = baseEntries + categories.map { it.id to it.name }
                     refreshCats()
                 } catch (e: Exception) {
-                    toast("Erreur : ${e.message}")
+                    toast("Erreur : ${netError(e)}")
                 }
             }
         }
@@ -2715,7 +2715,7 @@ class MainActivity : AppCompatActivity() {
                     focusList()
                     toast("${all.size} éléments")
                 } catch (e: Exception) {
-                    toast("Erreur : ${e.message}")
+                    toast("Erreur : ${netError(e)}")
                 }
             }
         }
@@ -2729,6 +2729,29 @@ class MainActivity : AppCompatActivity() {
         p.setMediaItem(MediaItem.fromUri(url), if (start > 10000) start else 0L)
         p.prepare()
         p.play()
+    }
+
+    private fun netError(e: Exception): String = when (e) {
+        is java.net.UnknownHostException ->
+            "serveur introuvable, vérifiez l'adresse"
+        is java.net.ConnectException ->
+            "serveur injoignable, vérifiez l'adresse et le port"
+        is java.net.SocketTimeoutException ->
+            "le serveur met trop de temps à répondre"
+        is java.io.FileNotFoundException ->
+            "serveur introuvable (404), vérifiez l'adresse du serveur"
+        is org.json.JSONException ->
+            "réponse du serveur invalide, vérifiez l'adresse et les identifiants"
+        is java.io.IOException -> {
+            val m = e.message.orEmpty()
+            when {
+                m.contains("404") -> "serveur introuvable (404), vérifiez l'adresse du serveur"
+                m.contains("403") -> "accès refusé (403), vérifiez les identifiants"
+                m.contains("401") -> "identifiants refusés (401)"
+                else -> "erreur réseau (${e.javaClass.simpleName})"
+            }
+        }
+        else -> "erreur (${e.javaClass.simpleName})"
     }
 
     // Messages : courts pour l'information, longs pour les erreurs
