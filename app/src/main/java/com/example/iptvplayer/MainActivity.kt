@@ -4421,12 +4421,12 @@ class MainActivity : AppCompatActivity() {
             cells.forEach { (side, weight) ->
                 row.addView(
                     createCell(side),
-                    lp(0, MATCH, weight, 0)
+                    lp(0, MATCH, weight, 0).apply { rightMargin = dp(4) }
                 )
             }
             layoutRoot.addView(
                 row,
-                lp(MATCH, 0, rowWeight, 0)
+                lp(MATCH, 0, rowWeight, 0).apply { bottomMargin = dp(4) }
             )
         }
 
@@ -4473,7 +4473,7 @@ class MainActivity : AppCompatActivity() {
             addView(topBar, lp(MATCH, WRAP, 0f, 0))
             addView(
                 layoutRoot,
-                lp(MATCH, 0, 1f, 0)
+                lp(MATCH, 0, 1f, 0).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) }
             )
         }
         setScreen(content, Color.BLACK)
