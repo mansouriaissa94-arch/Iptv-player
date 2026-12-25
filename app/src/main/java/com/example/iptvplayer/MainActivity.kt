@@ -157,6 +157,7 @@ class MainActivity : AppCompatActivity() {
     private var cacheSeries: List<XItem>? = null
     private val cacheEpisodes = mutableMapOf<String, List<XItem>>()
     private val cacheEpg = mutableMapOf<String, List<XProgram>>()
+    private val catchupEpgCache = mutableMapOf<String, List<XProgram>>()
     private val cacheInfo = mutableMapOf<String, XInfo>()
 
     private var BG = Color.parseColor("#0B0D12")
@@ -2018,6 +2019,7 @@ class MainActivity : AppCompatActivity() {
                     cacheSeries = null
                     cacheEpisodes.clear()
                     cacheEpg.clear()
+                    catchupEpgCache.clear()
                     cacheInfo.clear()
                     globalApis.clear()
                     globalListsCache.clear()
@@ -2067,6 +2069,7 @@ class MainActivity : AppCompatActivity() {
                     cacheSeries = null
                     cacheEpisodes.clear()
                     cacheEpg.clear()
+                    catchupEpgCache.clear()
                     cacheInfo.clear()
                     val count = withContext(Dispatchers.IO) { a.live().size }
                     toast("Playlist locale : $count chaînes")
@@ -3761,6 +3764,12 @@ class MainActivity : AppCompatActivity() {
             cards = listOf(Triple(CAT_ALL, "Tout", items.size)) +
                 categoryCards.sortedBy { it.second.lowercase(Locale.ROOT) }
             renderCards()
+            try {
+                withContext(Dispatchers.IO) {
+                    InternetEpg.preload(items.map { it.name })
+                }
+            } catch (e: Exception) {
+            }
         }
     }
 
@@ -3883,14 +3892,31 @@ class MainActivity : AppCompatActivity() {
         }
 
         fun load(name: String) {
+            val channelKey = selectedChannelId
+            val cached = if (catchupOnly && channelKey != null) {
+                catchupEpgCache[channelKey]
+            } else {
+                null
+            }
             channelBtn.text = name
+            if (!cached.isNullOrEmpty()) {
+                showProgrammes(cached)
+                return
+            }
             listCol.removeAllViews()
-            listCol.addView(label("Chargement du guide...", 13f, GRAY), lp(MATCH, WRAP, 0f, 0))
+            listCol.addView(
+                label(
+                    if (catchupOnly) "Chargement des programmes à rattraper..." else "Chargement du guide...",
+                    13f,
+                    GRAY
+                ),
+                lp(MATCH, WRAP, 0f, 0)
+            )
             scope.launch {
                 val names = (cacheLive ?: emptyList()).map { it.name }
                 val programs = try {
                     withContext(Dispatchers.IO) {
-                        val local = selectedChannelId?.let { api?.sourceEpg(it, name, 7) }
+                        val local = channelKey?.let { api?.sourceEpg(it, name, 7) }
                         if (!local.isNullOrEmpty()) local else InternetEpg.load(name, names)
                     }
                 } catch (e: Exception) {
@@ -3900,6 +3926,9 @@ class MainActivity : AppCompatActivity() {
                         lp(MATCH, WRAP, 0f, 0)
                     )
                     return@launch
+                }
+                if (catchupOnly && channelKey != null && programs.isNotEmpty()) {
+                    catchupEpgCache[channelKey] = programs
                 }
                 showProgrammes(programs)
             }

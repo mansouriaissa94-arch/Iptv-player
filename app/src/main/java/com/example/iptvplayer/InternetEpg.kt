@@ -54,6 +54,13 @@ object InternetEpg {
             ?.second ?: emptyList()
     }
 
+    @Synchronized
+    fun preload(allNames: List<String>) {
+        if (parsed == null && allNames.isNotEmpty()) {
+            parsed = parse(allNames)
+        }
+    }
+
     private fun parse(names: List<String>): List<Pair<Set<String>, List<XProgram>>> {
         val wanted = names.map { tokens(it) }.filter { it.isNotEmpty() }.toSet()
         if (wanted.isEmpty()) return emptyList()
