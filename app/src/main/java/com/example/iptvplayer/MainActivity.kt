@@ -107,6 +107,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
@@ -157,7 +158,7 @@ class MainActivity : AppCompatActivity() {
     private var cacheSeries: List<XItem>? = null
     private val cacheEpisodes = mutableMapOf<String, List<XItem>>()
     private val cacheEpg = mutableMapOf<String, List<XProgram>>()
-    private val catchupEpgCache = mutableMapOf<String, List<XProgram>>()
+    private val catchupEpgCache = ConcurrentHashMap<String, List<XProgram>>()
     private val cacheInfo = mutableMapOf<String, XInfo>()
 
     private var BG = Color.parseColor("#0B0D12")
@@ -3527,6 +3528,61 @@ class MainActivity : AppCompatActivity() {
         toast("Rappel annulé")
     }
 
+    private fun catchupCacheFile(channelKey: String): File {
+        val dir = File(filesDir, "catchup-epg")
+        dir.mkdirs()
+        val accountId = UUID.nameUUIDFromBytes(
+            currentAccountKey().orEmpty().toByteArray(Charsets.UTF_8)
+        ).toString()
+        val channelId = UUID.nameUUIDFromBytes(
+            channelKey.toByteArray(Charsets.UTF_8)
+        ).toString()
+        return File(dir, "${accountId}_$channelId.json")
+    }
+
+    private fun readCatchupCache(channelKey: String): List<XProgram>? {
+        val file = catchupCacheFile(channelKey)
+        if (!file.isFile) return null
+        return try {
+            val array = JSONArray(file.readText())
+            val now = System.currentTimeMillis() / 1000
+            (0 until array.length()).mapNotNull { index ->
+                val obj = array.getJSONObject(index)
+                val title = obj.optString("title")
+                val start = obj.optLong("start")
+                val stop = obj.optLong("stop")
+                if (title.isEmpty() || start <= 0 || stop <= start) {
+                    null
+                } else {
+                    XProgram(
+                        title = title,
+                        start = start,
+                        stop = stop,
+                        nowPlaying = start <= now && stop > now
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun writeCatchupCache(channelKey: String, programs: List<XProgram>) {
+        try {
+            val array = JSONArray()
+            programs.forEach { program ->
+                array.put(
+                    JSONObject()
+                        .put("title", program.title)
+                        .put("start", program.start)
+                        .put("stop", program.stop)
+                )
+            }
+            catchupCacheFile(channelKey).writeText(array.toString())
+        } catch (e: Exception) {
+        }
+    }
+
     private fun playCatchup(channelId: String?, program: XProgram) {
         val a = api as? XtreamApi
         if (a == null || channelId == null) {
@@ -3894,7 +3950,10 @@ class MainActivity : AppCompatActivity() {
         fun load(name: String) {
             val channelKey = selectedChannelId
             val cached = if (catchupOnly && channelKey != null) {
-                catchupEpgCache[channelKey]
+                val stored = catchupEpgCache[channelKey] ?: readCatchupCache(channelKey)
+                if (stored != null) catchupEpgCache[channelKey] = stored
+                val pastLimit = System.currentTimeMillis() / 1000 - 7L * 24 * 3600
+                stored?.filter { it.stop >= pastLimit }
             } else {
                 null
             }
@@ -3917,7 +3976,16 @@ class MainActivity : AppCompatActivity() {
                 val programs = try {
                     withContext(Dispatchers.IO) {
                         val local = channelKey?.let { api?.sourceEpg(it, name, 7) }
-                        if (!local.isNullOrEmpty()) local else InternetEpg.load(name, names)
+                        val result = if (!local.isNullOrEmpty()) {
+                            local
+                        } else {
+                            InternetEpg.load(name, names)
+                        }
+                        if (catchupOnly && channelKey != null && result.isNotEmpty()) {
+                            catchupEpgCache[channelKey] = result
+                            writeCatchupCache(channelKey, result)
+                        }
+                        result
                     }
                 } catch (e: Exception) {
                     listCol.removeAllViews()
@@ -3926,9 +3994,6 @@ class MainActivity : AppCompatActivity() {
                         lp(MATCH, WRAP, 0f, 0)
                     )
                     return@launch
-                }
-                if (catchupOnly && channelKey != null && programs.isNotEmpty()) {
-                    catchupEpgCache[channelKey] = programs
                 }
                 showProgrammes(programs)
             }
