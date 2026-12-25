@@ -3222,8 +3222,8 @@ class MainActivity : AppCompatActivity() {
             contentDescription = "Format de l’écran"
             addView(icon("aspect"), lp(dp(24), dp(24), 0f, 0))
             addView(
-                label("Format", 14f, Color.WHITE).apply { leftMargin = dp(6) },
-                lp(WRAP, WRAP, 0f, 0)
+                label("Format", 14f, Color.WHITE),
+                lp(WRAP, WRAP, 0f, 0).apply { leftMargin = dp(6) }
             )
         }.tvFocus(8)
         val livePv: PlayerView? = if (live) PlayerView(this).apply {
