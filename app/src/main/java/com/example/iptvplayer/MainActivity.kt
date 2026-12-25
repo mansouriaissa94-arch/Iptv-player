@@ -119,6 +119,7 @@ class MainActivity : AppCompatActivity() {
     private var currentSectionMode = "vod"
     private var kidsUnlocked = false
     private var playerOverlay: FrameLayout? = null
+    private var currentScreenRoot: FrameLayout? = null
     private var pendingChannelId: String? = null
     private var pendingOpenAfterConnect: Pair<String, String>? = null
     private var pendingSectionQuery: String? = null
@@ -738,6 +739,7 @@ class MainActivity : AppCompatActivity() {
         go: (String) -> Unit
     ): LinearLayout {
         val rail = LinearLayout(this)
+        rail.tag = "main_rail"
         rail.orientation = LinearLayout.VERTICAL
         rail.gravity = Gravity.CENTER
         rail.background = GradientDrawable(
@@ -947,6 +949,7 @@ class MainActivity : AppCompatActivity() {
             insets
         }
         setContentView(frame)
+        currentScreenRoot = frame
         ensurePill(frame)
         ViewCompat.requestApplyInsets(frame)
     }
@@ -2230,7 +2233,32 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showMainMenu(mode: String) {
-        var dialog: AlertDialog? = null
+        val frame = currentScreenRoot ?: return
+        val rail = frame.findViewWithTag("main_rail") as? LinearLayout ?: return
+        val content = rail.parent as? LinearLayout ?: return
+        val railIndex = content.indexOfChild(rail)
+        if (railIndex < 0 || railIndex + 1 >= content.childCount) return
+        val mainIndex = railIndex + 1
+        val main = content.getChildAt(mainIndex) ?: return
+        if (main.tag == "main_menu_page") {
+            onBack?.invoke()
+            return
+        }
+        val previousBack = onBack
+        val previousKeyHandler = keyHandler
+        var menuPage: LinearLayout? = null
+
+        fun closeMenu() {
+            val page = menuPage
+            if (page != null && page.parent == content) {
+                content.removeView(page)
+                content.addView(main, mainIndex, lp(0, MATCH, 1f, 0))
+            }
+            menuPage = null
+            onBack = previousBack
+            keyHandler = previousKeyHandler
+        }
+
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(16), dp(20), dp(20))
@@ -2309,7 +2337,7 @@ class MainActivity : AppCompatActivity() {
                 addView(texts, lp(0, WRAP, 1f, 0).apply { leftMargin = dp(14) })
                 addView(arrow, lp(WRAP, WRAP, 0f, 0).apply { leftMargin = dp(8) })
                 setOnClickListener {
-                    dialog?.dismiss()
+                    closeMenu()
                     action()
                 }
             }.tvFocus(18)
@@ -2341,6 +2369,13 @@ class MainActivity : AppCompatActivity() {
                 )
             }
             addView(titles, lp(0, WRAP, 1f, 0).apply { leftMargin = dp(14) })
+            addView(
+                circleIcon("back", 8).apply {
+                    contentDescription = "Fermer le menu"
+                    setOnClickListener { closeMenu() }
+                }.tvFocus(18),
+                lp(dp(40), dp(40), 0f, 0).apply { leftMargin = dp(12) }
+            )
         }
 
         addGroup("EXPLORER")
@@ -2369,24 +2404,24 @@ class MainActivity : AppCompatActivity() {
             showLogin(false)
         }
 
-        val d = AlertDialog.Builder(this)
-            .setCustomTitle(header)
-            .setView(
-                ScrollView(this).apply {
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(BG)
+            tag = "main_menu_page"
+            addView(header, lp(MATCH, WRAP, 0f, 0))
+            addView(
+                ScrollView(this@MainActivity).apply {
                     isFillViewport = true
                     addView(col, ViewGroup.LayoutParams(MATCH, WRAP))
-                }
+                },
+                lp(MATCH, 0, 1f, 0)
             )
-            .setNegativeButton("Fermer", null)
-            .create()
-        dialog = d
-        d.show()
-        styleDialog(d)
-        val menuWidth = minOf(
-            dp(460),
-            (resources.displayMetrics.widthPixels - dp(32)).coerceAtLeast(dp(260))
-        )
-        d.window?.setLayout(menuWidth, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        menuPage = page
+        content.removeView(main)
+        content.addView(page, mainIndex, lp(0, MATCH, 1f, 0))
+        onBack = { closeMenu() }
+        keyHandler = null
     }
 
     private fun showGlobalSearch(onDone: () -> Unit) {
