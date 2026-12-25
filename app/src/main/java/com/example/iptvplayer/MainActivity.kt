@@ -2231,79 +2231,162 @@ class MainActivity : AppCompatActivity() {
 
     private fun showMainMenu(mode: String) {
         var dialog: AlertDialog? = null
-        val items = listOf(
-            Triple("🔍", "Recherche globale") { showGlobalSearch { showSection(mode) } },
-            Triple("👥", "Comptes IPTV") { showAccounts { showSection(mode) } },
-            Triple("👤", "Profils") { showProfiles { showSection(mode) } },
-            Triple("⚙️", "Réglages") { showSettingsDialog() },
-            Triple("⏻", "Déconnexion") { showLogin(false) }
-        )
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(12))
+            setPadding(dp(20), dp(16), dp(20), dp(20))
         }
-        col.addView(
-            label("Nuvex • navigation", 12f, GRAY),
-            lp(MATCH, WRAP, 0f, 0).apply { bottomMargin = dp(12) }
-        )
-        items.forEach { (emoji, labelText, action) ->
-            val subtitle = when (labelText) {
-                "Recherche globale" -> "TV, films et séries"
-                "Comptes IPTV" -> "Gérer les connexions"
-                "Profils" -> "Profils et contrôle parental"
-                "Réglages" -> "Thème, affichage et options"
-                else -> "Quitter le compte actuel"
+
+        fun addGroup(title: String, topMargin: Int = 0) {
+            col.addView(
+                label(title, 12f, GRAY).apply {
+                    typeface = Typeface.DEFAULT_BOLD
+                    letterSpacing = 0.12f
+                },
+                lp(MATCH, WRAP, 0f, 0).apply {
+                    topMargin = dp(topMargin)
+                    bottomMargin = dp(8)
+                }
+            )
+        }
+
+        fun addRow(
+            iconKind: String,
+            title: String,
+            subtitle: String,
+            danger: Boolean = false,
+            action: () -> Unit
+        ) {
+            val dangerText = if (darkMode) Color.parseColor("#FF7A90") else Color.parseColor("#C62828")
+            val badgeColor = when {
+                danger && darkMode -> Color.parseColor("#33FF7A90")
+                danger -> Color.parseColor("#1AC62828")
+                iconKind == "search" || iconKind == "gear" -> Color.parseColor("#337C4DFF")
+                else -> Color.parseColor("#3300E5FF")
             }
-            val badge = TextView(this).apply {
-                text = emoji
-                textSize = ts(18f)
-                gravity = Gravity.CENTER
-                setTextColor(TEXT)
-                background = GradientDrawable(
-                    GradientDrawable.Orientation.LEFT_RIGHT,
-                    intArrayOf(ACCENT, CYAN_D)
-                ).apply { cornerRadius = dp(12).toFloat() }
+            val badge = icon(iconKind, 8).apply {
+                tint = Color.WHITE
+                background = round(badgeColor, 14)
             }
             val texts = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(
-                    label(labelText, 15f).apply { typeface = Typeface.DEFAULT_BOLD },
+                    label(title, 17f, if (danger) dangerText else TEXT).apply {
+                        typeface = Typeface.DEFAULT_BOLD
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                    },
                     lp(MATCH, WRAP, 0f, 0)
                 )
-                addView(
-                    label(subtitle, 11f, GRAY),
-                    lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(2) }
-                )
+                if (subtitle.isNotEmpty()) {
+                    addView(
+                        label(subtitle, 13f, GRAY).apply {
+                            maxLines = 1
+                            ellipsize = TextUtils.TruncateAt.END
+                        },
+                        lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(3) }
+                    )
+                }
             }
             val arrow = TextView(this).apply {
                 text = "›"
                 textSize = ts(24f)
-                setTextColor(GRAY)
+                setTextColor(if (danger) dangerText else GRAY)
                 gravity = Gravity.CENTER
             }
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(10), dp(10), dp(12), dp(10))
-                background = round(CARD, 14)
-                addView(badge, lp(dp(42), dp(42), 0f, 0))
-                addView(texts, lp(0, WRAP, 1f, 0).apply { leftMargin = dp(12) })
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = round(
+                    if (danger) {
+                        if (darkMode) Color.parseColor("#33FF7A90") else Color.parseColor("#1AC62828")
+                    } else {
+                        CARD2
+                    },
+                    18
+                )
+                addView(badge, lp(dp(48), dp(48), 0f, 0))
+                addView(texts, lp(0, WRAP, 1f, 0).apply { leftMargin = dp(14) })
                 addView(arrow, lp(WRAP, WRAP, 0f, 0).apply { leftMargin = dp(8) })
                 setOnClickListener {
                     dialog?.dismiss()
                     action()
                 }
-            }.tvFocus(14)
-            col.addView(row, lp(MATCH, WRAP, 0f, 0).apply { bottomMargin = dp(8) })
+            }.tvFocus(18)
+            col.addView(row, lp(MATCH, dp(76), 0f, 0).apply { bottomMargin = dp(10) })
         }
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(4), dp(4), dp(12))
+            val logo = TextView(this).apply {
+                text = "N"
+                textSize = ts(26f)
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+                typeface = Typeface.DEFAULT_BOLD
+                background = gradientBg(16)
+            }
+            addView(logo, lp(dp(52), dp(52), 0f, 0))
+            val titles = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(
+                    label("Menu", 24f, TEXT).apply { typeface = Typeface.DEFAULT_BOLD },
+                    lp(MATCH, WRAP, 0f, 0)
+                )
+                addView(
+                    label("Nuvex IPTV", 13f, GRAY),
+                    lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(2) }
+                )
+            }
+            addView(titles, lp(0, WRAP, 1f, 0).apply { leftMargin = dp(14) })
+        }
+
+        addGroup("EXPLORER")
+        addRow("search", "Recherche globale", "Films, séries et chaînes") {
+            showGlobalSearch { showSection(mode) }
+        }
+        addGroup("COMPTE", 12)
+        addRow("users", "Comptes IPTV", "Gérer les sources") {
+            showAccounts { showSection(mode) }
+        }
+        addRow("user", "Profils", "Profils et contrôle parental") {
+            showProfiles { showSection(mode) }
+        }
+        addGroup("APPLICATION", 12)
+        addRow("gear", "Réglages", "Thème, lecteur et affichage") {
+            showSettingsDialog()
+        }
+        col.addView(
+            View(this).apply { setBackgroundColor(LINE) },
+            lp(MATCH, dp(1), 0f, 0).apply {
+                topMargin = dp(12)
+                bottomMargin = dp(12)
+            }
+        )
+        addRow("exit", "Déconnexion", "", danger = true) {
+            showLogin(false)
+        }
+
         val d = AlertDialog.Builder(this)
-            .setCustomTitle(gradientTitle("Menu", 22f))
-            .setView(ScrollView(this).apply { isFillViewport = true; addView(col) })
+            .setCustomTitle(header)
+            .setView(
+                ScrollView(this).apply {
+                    isFillViewport = true
+                    addView(col, ViewGroup.LayoutParams(MATCH, WRAP))
+                }
+            )
             .setNegativeButton("Fermer", null)
             .create()
         dialog = d
         d.show()
         styleDialog(d)
+        val menuWidth = minOf(
+            dp(460),
+            (resources.displayMetrics.widthPixels - dp(32)).coerceAtLeast(dp(260))
+        )
+        d.window?.setLayout(menuWidth, ViewGroup.LayoutParams.WRAP_CONTENT)
     }
 
     private fun showGlobalSearch(onDone: () -> Unit) {
