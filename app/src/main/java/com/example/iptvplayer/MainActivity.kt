@@ -189,6 +189,27 @@ class MainActivity : AppCompatActivity() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
+    private fun ts(size: Float): Float {
+        val scale = when (
+            getSharedPreferences("ui", Context.MODE_PRIVATE).getString("textScale", "normal")
+        ) {
+            "small" -> 0.9f
+            "large" -> 1.15f
+            "xlarge" -> 1.3f
+            else -> 1f
+        }
+        return size * scale
+    }
+
+    private fun isCompact(): Boolean =
+        getSharedPreferences("ui", Context.MODE_PRIVATE).getBoolean("compact", false)
+
+    private fun compactDp(v: Int): Int =
+        if (isCompact()) dp((v * 0.6).toInt().coerceAtLeast(1)) else dp(v)
+
+    private fun compactSize(v: Int): Int =
+        if (isCompact()) (v * 0.9).toInt().coerceAtLeast(1) else v
+
     private fun round(color: Int, radius: Int = 12) = GradientDrawable().apply {
         setColor(color)
         cornerRadius = dp(radius).toFloat()
@@ -257,7 +278,7 @@ class MainActivity : AppCompatActivity() {
     private fun label(text: String, size: Float, color: Int = Color.WHITE) =
         TextView(this).apply {
             this.text = text
-            textSize = size
+            textSize = ts(size)
             setTextColor(color)
         }
 
@@ -269,7 +290,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun gradientTitle(text: String, size: Float) = TextView(this).apply {
         this.text = text
-        textSize = size
+        textSize = ts(size)
         typeface = Typeface.DEFAULT_BOLD
         letterSpacing = 0.12f
         setPadding((textSize * 0.12f).toInt(), 0, 0, 0)
@@ -516,7 +537,7 @@ class MainActivity : AppCompatActivity() {
                     path.close()
                     c.drawPath(path, p)
                     tp.color = tint
-                    tp.textSize = 5.6f
+                    tp.textSize = ts(5.6f)
                     c.drawText(if (fwd) "+10s" else "-10s", 12f, 15.4f, tp)
                 }
                 "prev", "next" -> {
@@ -752,14 +773,14 @@ class MainActivity : AppCompatActivity() {
     // Ligne "Titre : valeur" (masquée tant qu'elle n'a pas de valeur)
     private fun infoRow(title: String): Pair<LinearLayout, TextView> {
         val v = TextView(this).apply {
-            textSize = 14f
+            textSize = ts(14f)
             setTextColor(Color.parseColor("#D0D4E0"))
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
         }
         val t = TextView(this).apply {
             text = title
-            textSize = 14f
+            textSize = ts(14f)
             setTextColor(Color.WHITE)
             typeface = Typeface.DEFAULT_BOLD
         }
@@ -1020,21 +1041,21 @@ class MainActivity : AppCompatActivity() {
 
     // ---------- Adaptateur des affiches et des chaînes ----------
 
-    private fun gridPosterHeight(): Int = when (
+    private fun gridPosterHeight(): Int = compactSize(when (
         getSharedPreferences("ui", Context.MODE_PRIVATE).getString("thumb", "medium")
     ) {
         "small" -> dp(120)
         "large" -> dp(200)
         else -> dp(150)
-    }
+    })
 
-    private fun listRowHeight(): Int = when (
+    private fun listRowHeight(): Int = compactSize(when (
         getSharedPreferences("ui", Context.MODE_PRIVATE).getString("thumb", "medium")
     ) {
         "small" -> dp(48)
         "large" -> dp(72)
         else -> dp(56)
-    }
+    })
 
     private fun itemAdapter(
         items: List<XItem>,
@@ -1061,8 +1082,9 @@ class MainActivity : AppCompatActivity() {
                     background = round(CARD2, 8)
                     clipToOutline = true
                 }
+                val nameBaseSize = if (asGrid) 12f else 15f
                 val name = TextView(ctx).apply {
-                    textSize = if (asGrid) 12f else 15f
+                    textSize = ts(nameBaseSize)
                     setTextColor(Color.WHITE)
                     maxLines = 2
                     // Deux lignes réservées : toutes les affiches restent alignées
@@ -1070,13 +1092,14 @@ class MainActivity : AppCompatActivity() {
                     ellipsize = TextUtils.TruncateAt.END
                 }
                 val sub = TextView(ctx).apply {
-                    textSize = 11f
+                    textSize = ts(11f)
                     setTextColor(CYAN)
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
                 }
+                val starBaseSize = if (asGrid) 17f else 22f
                 val star = TextView(ctx).apply {
-                    textSize = if (asGrid) 17f else 22f
+                    textSize = ts(starBaseSize)
                     setPadding(dp(7), dp(1), dp(7), dp(1))
                     background = round(Color.parseColor("#99000000"), 14)
                     visibility = if (showStar) View.VISIBLE else View.GONE
@@ -1094,9 +1117,9 @@ class MainActivity : AppCompatActivity() {
                     }
                     built = LinearLayout(ctx).apply {
                         orientation = LinearLayout.VERTICAL
-                        setPadding(dp(4), dp(4), dp(4), dp(4))
+                        setPadding(compactDp(4), compactDp(4), compactDp(4), compactDp(4))
                         addView(posterBox, LinearLayout.LayoutParams(MATCH, gridPosterHeight()))
-                        addView(name, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(4) })
+                        addView(name, lp(MATCH, WRAP, 0f, 0).apply { topMargin = compactDp(4) })
                         addView(sub, lp(MATCH, WRAP, 0f, 0))
                     }
                 } else {
@@ -1112,13 +1135,13 @@ class MainActivity : AppCompatActivity() {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL
                         background = round(Color.parseColor("#CC181C26"), 10)
-                        setPadding(dp(8), dp(6), dp(8), dp(6))
+                        setPadding(compactDp(8), compactDp(6), compactDp(8), compactDp(6))
                         addView(img, lp(imgW, rowH, 0f, 0))
                         addView(texts, lp(0, WRAP, 1f, 0).apply { leftMargin = dp(10) })
                         addView(star, lp(WRAP, WRAP, 0f, 0))
                     }
                     built = FrameLayout(ctx).apply {
-                        setPadding(dp(2), dp(3), dp(2), dp(3))
+                        setPadding(compactDp(2), compactDp(3), compactDp(2), compactDp(3))
                         addView(row, FrameLayout.LayoutParams(MATCH, WRAP))
                     }
                 }
@@ -1312,7 +1335,7 @@ class MainActivity : AppCompatActivity() {
         // Choix de l'appareil : mobile (tactile) ou TV (télécommande)
         fun modeChip(text: String, value: String, selected: Boolean) = TextView(this).apply {
             this.text = text
-            textSize = 14f
+            textSize = ts(14f)
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
             background = if (selected) gradientBg(18) else outline(CARD, 18)
@@ -1490,7 +1513,7 @@ class MainActivity : AppCompatActivity() {
         backBtn.setOnClickListener { onDone() }
         val title = TextView(this).apply {
             text = "Comptes"
-            textSize = 22f
+            textSize = ts(22f)
             setTextColor(Color.WHITE)
             typeface = Typeface.DEFAULT_BOLD
         }
@@ -1527,7 +1550,7 @@ class MainActivity : AppCompatActivity() {
             val isCurrent = acc.key == currentKey
             val nameT = TextView(this).apply {
                 text = acc.name.ifEmpty { acc.user }
-                textSize = 16f
+                textSize = ts(16f)
                 setTextColor(Color.WHITE)
                 typeface = Typeface.DEFAULT_BOLD
             }
@@ -1537,7 +1560,7 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     "${acc.user} @ ${acc.server}"
                 }
-                textSize = 12f
+                textSize = ts(12f)
                 setTextColor(if (isCurrent) CYAN else GRAY)
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
@@ -1549,7 +1572,7 @@ class MainActivity : AppCompatActivity() {
             }
             val removeBtn = TextView(this).apply {
                 text = "✕"
-                textSize = 18f
+                textSize = ts(18f)
                 setTextColor(GRAY)
                 setPadding(dp(12), dp(6), dp(12), dp(6))
                 setOnClickListener { removeAccount(acc) }
@@ -1644,7 +1667,7 @@ class MainActivity : AppCompatActivity() {
         }
         val kidsCheck = CheckBox(this).apply {
             text = "Mode enfant : TV en direct et favoris uniquement"
-            textSize = 14f
+            textSize = ts(14f)
             setTextColor(Color.WHITE)
             isChecked = existing?.kids ?: false
         }
@@ -1725,7 +1748,7 @@ class MainActivity : AppCompatActivity() {
         backBtn.setOnClickListener { onDone() }
         val title = TextView(this).apply {
             text = "Profils"
-            textSize = 22f
+            textSize = ts(22f)
             setTextColor(Color.WHITE)
             typeface = Typeface.DEFAULT_BOLD
         }
@@ -1760,7 +1783,7 @@ class MainActivity : AppCompatActivity() {
             val isDefault = p.id == Profiles.DEFAULT_ID
             val nameT = TextView(this).apply {
                 text = p.name + (if (p.kids) " 🧒" else "")
-                textSize = 16f
+                textSize = ts(16f)
                 setTextColor(Color.WHITE)
                 typeface = Typeface.DEFAULT_BOLD
             }
@@ -1771,7 +1794,7 @@ class MainActivity : AppCompatActivity() {
                     p.pin.isNotEmpty() -> "Protégé par PIN"
                     else -> "Sans restriction"
                 }
-                textSize = 12f
+                textSize = ts(12f)
                 setTextColor(if (isCurrent) CYAN else GRAY)
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
@@ -1783,14 +1806,14 @@ class MainActivity : AppCompatActivity() {
             }
             val editBtn = TextView(this).apply {
                 text = "✎"
-                textSize = 18f
+                textSize = ts(18f)
                 setTextColor(GRAY)
                 setPadding(dp(12), dp(6), dp(12), dp(6))
                 setOnClickListener { profileEditorDialog(p) { showProfiles(onDone) } }
             }.tvFocus(10)
             val removeBtn = TextView(this).apply {
                 text = "✕"
-                textSize = 18f
+                textSize = ts(18f)
                 setTextColor(GRAY)
                 setPadding(dp(12), dp(6), dp(12), dp(6))
                 setOnClickListener { confirmRemoveProfile(p, onDone) }
@@ -2097,7 +2120,7 @@ class MainActivity : AppCompatActivity() {
         items.forEach { (emoji, labelText, action) ->
             val row = TextView(this).apply {
                 text = "$emoji  $labelText"
-                textSize = 16f
+                textSize = ts(16f)
                 setTextColor(Color.WHITE)
                 setPadding(dp(16), dp(14), dp(16), dp(14))
                 background = round(CARD, 10)
@@ -2124,7 +2147,7 @@ class MainActivity : AppCompatActivity() {
         backBtn.setOnClickListener { onDone() }
         val title = TextView(this).apply {
             text = "Recherche globale"
-            textSize = 22f
+            textSize = ts(22f)
             setTextColor(Color.WHITE)
             typeface = Typeface.DEFAULT_BOLD
         }
@@ -2174,14 +2197,14 @@ class MainActivity : AppCompatActivity() {
                 hits.forEach { hit ->
                     val nameT = TextView(this@MainActivity).apply {
                         text = hit.item.name
-                        textSize = 16f
+                        textSize = ts(16f)
                         setTextColor(Color.WHITE)
                         maxLines = 1
                         ellipsize = TextUtils.TruncateAt.END
                     }
                     val subT = TextView(this@MainActivity).apply {
                         text = "${hit.label} • ${hit.account.name.ifEmpty { hit.account.user }}"
-                        textSize = 12f
+                        textSize = ts(12f)
                         setTextColor(GRAY)
                         maxLines = 1
                         ellipsize = TextUtils.TruncateAt.END
@@ -2320,7 +2343,7 @@ class MainActivity : AppCompatActivity() {
             val selected = v == current
             val b = TextView(this).apply {
                 text = names[i]
-                textSize = 13f
+                textSize = ts(13f)
                 setTextColor(Color.WHITE)
                 gravity = Gravity.CENTER
                 background = if (selected) gradientBg(18) else outline(CARD, 18)
@@ -2375,7 +2398,7 @@ class MainActivity : AppCompatActivity() {
         }
         fun settingChip(text: String, selected: Boolean, onClick: () -> Unit) = TextView(this).apply {
             this.text = text
-            textSize = 13f
+            textSize = ts(13f)
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
             background = if (selected) gradientBg(18) else outline(CARD, 18)
@@ -2437,9 +2460,64 @@ class MainActivity : AppCompatActivity() {
                 )
             }
 
+        val densityPref = getSharedPreferences("ui", Context.MODE_PRIVATE)
+            .getBoolean("compact", false)
+        val densityRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        densityRow.addView(
+            label("Densité", 13f, GRAY),
+            lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(10) }
+        )
+        densityRow.addView(
+            settingChip("Normale", !densityPref) {
+                getSharedPreferences("ui", Context.MODE_PRIVATE).edit()
+                    .putBoolean("compact", false).apply()
+                showSection(currentSectionMode)
+                toast("Densité : normale")
+            },
+            lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(8) }
+        )
+        densityRow.addView(
+            settingChip("Compacte", densityPref) {
+                getSharedPreferences("ui", Context.MODE_PRIVATE).edit()
+                    .putBoolean("compact", true).apply()
+                showSection(currentSectionMode)
+                toast("Densité : compacte")
+            }
+        )
+
+        val textScalePref = getSharedPreferences("ui", Context.MODE_PRIVATE)
+            .getString("textScale", "normal") ?: "normal"
+        val textRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        textRow.addView(
+            label("Taille du texte", 13f, GRAY),
+            lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(10) }
+        )
+        listOf(
+            "Petite" to "small",
+            "Normale" to "normal",
+            "Grande" to "large",
+            "Très grande" to "xlarge"
+        ).forEach { (chipText, value) ->
+            textRow.addView(
+                settingChip(chipText, textScalePref == value) {
+                    getSharedPreferences("ui", Context.MODE_PRIVATE).edit()
+                        .putString("textScale", value).apply()
+                    showSection(currentSectionMode)
+                    toast("Texte : $chipText")
+                },
+                lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(6) }
+            )
+        }
+
         val dataCheck = CheckBox(this).apply {
             text = "Économiser les données (réseau mobile)"
-            textSize = 14f
+            textSize = ts(14f)
             setTextColor(Color.WHITE)
             isChecked = getSharedPreferences("settings", Context.MODE_PRIVATE)
                 .getBoolean("dataSaver", false)
@@ -2483,6 +2561,11 @@ class MainActivity : AppCompatActivity() {
             )
             addView(displayRow, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(16) })
             addView(thumbRow, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(12) })
+            addView(densityRow, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(12) })
+            addView(
+                HorizontalScrollView(this@MainActivity).apply { addView(textRow) },
+                lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(12) }
+            )
             addView(dataCheck, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(16) })
             addView(exportBtn, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(16) })
             addView(importBtn, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(8) })
@@ -2569,14 +2652,14 @@ class MainActivity : AppCompatActivity() {
         }.tvFocus(20)
         val titleT = TextView(this).apply {
             text = "Guide TV"
-            textSize = 20f
+            textSize = ts(20f)
             setTextColor(Color.WHITE)
             typeface = Typeface.DEFAULT_BOLD
         }
         val listCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val channelBtn = TextView(this).apply {
             text = channelName ?: "Choisir une chaîne"
-            textSize = 14f
+            textSize = ts(14f)
             setTextColor(CYAN)
             gravity = Gravity.CENTER
             background = round(CARD2, 10)
@@ -2624,7 +2707,7 @@ class MainActivity : AppCompatActivity() {
                 val hasRem = hasReminder(chan, p.title)
                 val nameT = TextView(this).apply {
                     text = if (hasRem) "🔔 ${p.title}" else p.title
-                    textSize = 14f
+                    textSize = ts(14f)
                     setTextColor(if (onAir) CYAN else Color.WHITE)
                     if (onAir) typeface = Typeface.DEFAULT_BOLD
                     maxLines = 2
@@ -2632,7 +2715,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 val timeT = TextView(this).apply {
                     text = "${timeFormat.format(Date(startMs))} - ${timeFormat.format(Date(p.stop * 1000))}"
-                    textSize = 12f
+                    textSize = ts(12f)
                     setTextColor(GRAY)
                 }
                 val row = LinearLayout(this).apply {
@@ -2804,14 +2887,14 @@ class MainActivity : AppCompatActivity() {
         }
         val numBtn = TextView(this).apply {
             text = "#"
-            textSize = 20f
+            textSize = ts(20f)
             setTextColor(Color.WHITE)
             background = round(Color.parseColor("#99000000"), 8)
             setPadding(dp(12), dp(6), dp(12), dp(6))
         }.tvFocus(8)
         val guideBtn = TextView(this).apply {
             text = "📅"
-            textSize = 20f
+            textSize = ts(20f)
             setTextColor(Color.WHITE)
             background = round(Color.parseColor("#99000000"), 8)
             setPadding(dp(12), dp(6), dp(12), dp(6))
@@ -2839,13 +2922,13 @@ class MainActivity : AppCompatActivity() {
                 else -> dp(110)
             }
             stretchMode = GridView.STRETCH_COLUMN_WIDTH
-            horizontalSpacing = dp(6)
-            verticalSpacing = dp(6)
+            horizontalSpacing = compactDp(6)
+            verticalSpacing = compactDp(6)
             setSelector(android.R.color.transparent)
         }
         val itemsView: AbsListView = grid ?: ListView(this).apply {
             divider = ColorDrawable(Color.TRANSPARENT)
-            dividerHeight = dp(4)
+            dividerHeight = compactDp(4)
             setSelector(android.R.color.transparent)
         }
         if (tvMode) {
@@ -2859,7 +2942,7 @@ class MainActivity : AppCompatActivity() {
 
         val fsButton = TextView(this).apply {
             text = "⛶"
-            textSize = 22f
+            textSize = ts(22f)
             setTextColor(Color.WHITE)
             background = round(Color.parseColor("#99000000"), 8)
             setPadding(dp(12), dp(6), dp(12), dp(6))
@@ -2919,7 +3002,7 @@ class MainActivity : AppCompatActivity() {
             for (p in programs) {
                 val titleT = TextView(this).apply {
                     text = p.title
-                    textSize = 14f
+                    textSize = ts(14f)
                     setTextColor(if (p.nowPlaying) CYAN else Color.WHITE)
                     if (p.nowPlaying) typeface = Typeface.DEFAULT_BOLD
                     maxLines = 2
@@ -2927,7 +3010,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 val timeT = TextView(this).apply {
                     text = "${hhmm(p.start)} - ${hhmm(p.stop)}"
-                    textSize = 12f
+                    textSize = ts(12f)
                     setTextColor(GRAY)
                 }
                 val row = LinearLayout(this).apply {
@@ -3045,11 +3128,11 @@ class MainActivity : AppCompatActivity() {
 
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
                 val t = (convertView as? TextView) ?: TextView(this@MainActivity).apply {
-                    textSize = 14f
+                    textSize = ts(14f)
                     setTextColor(Color.WHITE)
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
-                    setPadding(dp(16), dp(12), dp(16), dp(12))
+                    setPadding(compactDp(16), compactDp(12), compactDp(16), compactDp(12))
                 }
                 t.text = entries[position].second
                 t.background = if (position == selected) gradientBg(10)
@@ -3059,7 +3142,7 @@ class MainActivity : AppCompatActivity() {
         }
         val catList = ListView(this).apply {
             divider = ColorDrawable(Color.TRANSPARENT)
-            dividerHeight = dp(4)
+            dividerHeight = compactDp(4)
             setSelector(android.R.color.transparent)
             if (tvMode) {
                 setSelector(selectorRing())
@@ -3329,7 +3412,7 @@ class MainActivity : AppCompatActivity() {
             val backBtn = whiteCircleIcon("back", 8)
             val playerTitle = TextView(this).apply {
                 text = displayName
-                textSize = 17f
+                textSize = ts(17f)
                 setTextColor(Color.WHITE)
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
@@ -3438,7 +3521,7 @@ class MainActivity : AppCompatActivity() {
             }
             fun remoteButton(text: String, onClick: () -> Unit) = TextView(this).apply {
                 this.text = text
-                textSize = 18f
+                textSize = ts(18f)
                 setTextColor(Color.WHITE)
                 setPadding(dp(14), dp(8), dp(14), dp(8))
                 setOnClickListener { onClick() }
@@ -3474,7 +3557,7 @@ class MainActivity : AppCompatActivity() {
             })
             val remoteBtn = TextView(this).apply {
                 text = "🎮"
-                textSize = 20f
+                textSize = ts(20f)
                 setTextColor(Color.WHITE)
                 background = round(Color.parseColor("#99000000"), 8)
                 setPadding(dp(12), dp(6), dp(12), dp(6))
@@ -3488,7 +3571,7 @@ class MainActivity : AppCompatActivity() {
             }.tvFocus(8)
             val pipBtn = TextView(this).apply {
                 text = "PIP"
-                textSize = 14f
+                textSize = ts(14f)
                 setTextColor(Color.WHITE)
                 background = round(Color.parseColor("#99000000"), 8)
                 setPadding(dp(12), dp(6), dp(12), dp(6))
@@ -3887,7 +3970,7 @@ class MainActivity : AppCompatActivity() {
             backB.setOnClickListener { closeDetail() }
             val titleT = TextView(this).apply {
                 text = item.name
-                textSize = 20f
+                textSize = ts(20f)
                 setTextColor(Color.WHITE)
                 typeface = Typeface.DEFAULT_BOLD
                 maxLines = 1
@@ -3895,7 +3978,7 @@ class MainActivity : AppCompatActivity() {
                 gravity = Gravity.CENTER_VERTICAL
             }
             val heart = TextView(this).apply {
-                textSize = 28f
+                textSize = ts(28f)
                 setPadding(dp(8), 0, dp(8), 0)
             }
             heart.tvFocus(20)
@@ -3926,7 +4009,7 @@ class MainActivity : AppCompatActivity() {
             }
             if (!item.icon.isNullOrBlank()) poster.load(item.icon, imageLoader) { crossfade(150) }
             val starsView = TextView(this).apply {
-                textSize = 14f
+                textSize = ts(14f)
                 gravity = Gravity.CENTER
                 visibility = View.GONE
             }
@@ -3945,7 +4028,7 @@ class MainActivity : AppCompatActivity() {
             val (rCast, vCast) = infoRow("Distribution")
 
             val playBtn = TextView(this).apply {
-                textSize = 15f
+                textSize = ts(15f)
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(Color.WHITE)
                 gravity = Gravity.CENTER
@@ -3954,7 +4037,7 @@ class MainActivity : AppCompatActivity() {
             }.tvFocus(10)
             val trailerBtn = TextView(this).apply {
                 text = "▶  Bande-annonce"
-                textSize = 15f
+                textSize = ts(15f)
                 setTextColor(Color.WHITE)
                 gravity = Gravity.CENTER
                 background = outline(CARD2, 10)
@@ -3983,7 +4066,7 @@ class MainActivity : AppCompatActivity() {
 
             // Synopsis
             val plotView = TextView(this).apply {
-                textSize = 14f
+                textSize = ts(14f)
                 setTextColor(Color.parseColor("#E0E3EE"))
                 setLineSpacing(0f, 1.15f)
                 visibility = View.GONE
@@ -4128,7 +4211,7 @@ class MainActivity : AppCompatActivity() {
                         seasons.forEach { s ->
                             val chip = TextView(this).apply {
                                 text = "Saison $s"
-                                textSize = 14f
+                                textSize = ts(14f)
                                 setTextColor(Color.WHITE)
                                 maxLines = 1
                                 background = if (s == selectedSeason) gradientBg(18)
@@ -4167,13 +4250,13 @@ class MainActivity : AppCompatActivity() {
                         val watched = isWatched("ep:${ep.id}")
                         val nameT = TextView(this).apply {
                             text = if (watched) "✓ ${ep.name}" else ep.name
-                            textSize = 15f
+                            textSize = ts(15f)
                             setTextColor(if (watched) GRAY else Color.WHITE)
                             maxLines = 2
                             ellipsize = TextUtils.TruncateAt.END
                         }
                         val subT = TextView(this).apply {
-                            textSize = 12f
+                            textSize = ts(12f)
                             setTextColor(CYAN)
                             val rt = resumeText("ep:${ep.id}")
                             text = rt
@@ -4442,7 +4525,7 @@ class MainActivity : AppCompatActivity() {
                 indeterminateTintList = ColorStateList.valueOf(CYAN)
             }
             val text = TextView(this).apply {
-                textSize = 14f
+                textSize = ts(14f)
                 setTextColor(Color.WHITE)
                 maxLines = 3
                 ellipsize = TextUtils.TruncateAt.END
