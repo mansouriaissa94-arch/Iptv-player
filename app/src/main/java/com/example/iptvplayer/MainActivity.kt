@@ -3219,6 +3219,7 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(8), dp(12), dp(8))
             contentDescription = "Aspect Ratio"
+            visibility = View.GONE
             addView(icon("aspect"), lp(dp(26), dp(26), 0f, 0))
             addView(
                 label("Aspect Ratio", 16f, Color.WHITE),
@@ -3757,6 +3758,28 @@ class MainActivity : AppCompatActivity() {
             addView(content, FrameLayout.LayoutParams(MATCH, MATCH))
         }
 
+        fun hideLiveAspectImmediately() {
+            liveAspectBtn.animate().cancel()
+            liveAspectBtn.visibility = View.GONE
+            liveAspectBtn.alpha = 0f
+        }
+
+        fun showLiveAspect() {
+            liveAspectBtn.animate().cancel()
+            liveAspectBtn.visibility = View.VISIBLE
+            liveAspectBtn.alpha = 0f
+            liveAspectBtn.animate().alpha(1f).setDuration(200).start()
+        }
+
+        fun hideLiveAspectAnimated() {
+            liveAspectBtn.animate().cancel()
+            liveAspectBtn.animate()
+                .alpha(0f)
+                .setDuration(200)
+                .withEndAction { liveAspectBtn.visibility = View.GONE }
+                .start()
+        }
+
         fun setFullscreen(on: Boolean) {
             fullscreen = on
             rail.visibility = if (on) View.GONE else View.VISIBLE
@@ -3769,7 +3792,9 @@ class MainActivity : AppCompatActivity() {
             channelListBtn.visibility = if (on) View.VISIBLE else View.GONE
             if (on) {
                 livePv?.showController()
+                showLiveAspect()
             } else {
+                hideLiveAspectImmediately()
                 liveTrackBtn?.visibility = View.VISIBLE
             }
         }
@@ -4856,7 +4881,11 @@ class MainActivity : AppCompatActivity() {
         livePv?.setControllerVisibilityListener(
             PlayerView.ControllerVisibilityListener { visibility ->
                 val controllerVisible = visibility == View.VISIBLE
-                liveAspectBtn.visibility = if (controllerVisible) View.VISIBLE else View.GONE
+                if (fullscreen) {
+                    if (controllerVisible) showLiveAspect() else hideLiveAspectAnimated()
+                } else {
+                    hideLiveAspectImmediately()
+                }
                 val show = controllerVisible || !fullscreen
                 fsButton.visibility = if (show) View.VISIBLE else View.GONE
                 channelListBtn.visibility = if (fullscreen && show) View.VISIBLE else View.GONE
