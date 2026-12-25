@@ -141,6 +141,7 @@ class MainActivity : AppCompatActivity() {
     private var onBack: (() -> Unit)? = null
     private var currentKey: String? = null
     private var splashJob: Job? = null
+    private var accountExpirationJob: Job? = null
     private var pill: LinearLayout? = null
     private var pillText: TextView? = null
     private var pillSpinner: ProgressBar? = null
@@ -1603,7 +1604,9 @@ class MainActivity : AppCompatActivity() {
                         o.optString("user"), o.optString("pass"),
                         o.optString("type", "xtream"),
                         o.optString("path"), o.optString("epgPath"),
-                        o.optString("expiration").takeIf { it.isNotBlank() && it != "null" }
+                        o.optString("expiration").trim().takeIf {
+                            it.isNotEmpty() && !it.equals("null", true) && it != "-"
+                        }
                     )
                     if (a.type == "local") {
                         if (a.path.isEmpty()) null else a
@@ -1691,7 +1694,56 @@ class MainActivity : AppCompatActivity() {
         } ?: value
     }
 
+    private fun refreshMissingAccountExpirations(
+        accounts: List<Account>,
+        expirationViews: Map<String, TextView>
+    ) {
+        val missing = accounts.filter { it.type != "local" && it.expiration.isNullOrBlank() }
+        if (missing.isEmpty()) return
+        accountExpirationJob = scope.launch {
+            val refreshed = missing.mapNotNull { acc ->
+                try {
+                    val api = XtreamApi(
+                        acc.server,
+                        acc.user,
+                        acc.pass,
+                        connectTimeoutMs = 5_000,
+                        readTimeoutMs = 10_000,
+                        context = this@MainActivity
+                    )
+                    val loggedIn = withContext(Dispatchers.IO) { api.login() }
+                    if (!loggedIn) null else {
+                        api.expiration?.takeIf { it.isNotBlank() }?.let { acc.key to it }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+            }.toMap()
+            if (refreshed.isEmpty()) return@launch
+            val currentAccounts = loadAccounts().toMutableList()
+            var changed = false
+            for ((key, expiration) in refreshed) {
+                val index = currentAccounts.indexOfFirst { it.key == key }
+                if (index >= 0 && currentAccounts[index].expiration.isNullOrBlank()) {
+                    currentAccounts[index] = currentAccounts[index].copy(expiration = expiration)
+                    changed = true
+                }
+            }
+            if (changed) saveAccounts(currentAccounts)
+            for ((key, expiration) in refreshed) {
+                val current = currentAccounts.firstOrNull { it.key == key } ?: continue
+                val text = formatExpiration(current.expiration ?: expiration)?.let {
+                    tr("Expiration") + " : " + it
+                } ?: tr("Expiration inconnue")
+                expirationViews[key]?.text = text
+            }
+        }
+    }
+
     private fun showAccounts(onDone: () -> Unit) {
+        accountExpirationJob?.cancel()
         stopPlayback()
         val accounts = loadAccounts()
         val currentKey = currentAccountKey()
@@ -1714,6 +1766,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val listCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val expirationViews = mutableMapOf<String, TextView>()
 
         fun removeAccount(acc: Account) {
             ListCache.clear(this@MainActivity, acc.key)
@@ -1769,6 +1822,7 @@ class MainActivity : AppCompatActivity() {
                 ellipsize = TextUtils.TruncateAt.END
                 visibility = if (expirationText == null) View.GONE else View.VISIBLE
             }
+            expirationViews[acc.key] = expT
             val texts = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(nameT)
@@ -1830,6 +1884,7 @@ class MainActivity : AppCompatActivity() {
             )
         }
         showMainPage(content, onDone)
+        refreshMissingAccountExpirations(accounts, expirationViews)
     }
 
     private fun pinDialog(title: String, expectedPin: String, onValid: () -> Unit) {
