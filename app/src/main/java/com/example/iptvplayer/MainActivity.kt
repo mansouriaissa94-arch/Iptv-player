@@ -684,9 +684,22 @@ class MainActivity : AppCompatActivity() {
 
     private fun railButton(kind: String, selected: Boolean, onClick: () -> Unit): View {
         val ic = icon(kind, 10)
-        ic.tint = if (selected) CYAN else Color.WHITE
-        if (selected) ic.background = round(Color.parseColor("#33FFFFFF"), 12)
-        ic.tvFocus(12)
+        ic.tint = if (selected) Color.WHITE else Color.parseColor("#D0D4E0")
+        ic.contentDescription = when (kind) {
+            "tv" -> "TV en direct"
+            "clapper" -> "Films"
+            "reel" -> "Séries"
+            else -> "Menu"
+        }
+        ic.background = if (selected) {
+            GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(ACCENT, CYAN_D)
+            ).apply { cornerRadius = dp(14).toFloat() }
+        } else {
+            round(Color.parseColor("#1AFFFFFF"), 14)
+        }
+        ic.tvFocus(14)
         ic.setOnClickListener { onClick() }
         return ic
     }
@@ -699,18 +712,54 @@ class MainActivity : AppCompatActivity() {
         val rail = LinearLayout(this)
         rail.orientation = LinearLayout.VERTICAL
         rail.gravity = Gravity.CENTER
-        rail.setBackgroundColor(Color.parseColor("#80000000"))
-        rail.setPadding(dp(8), dp(8), dp(8), dp(8))
+        rail.background = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(Color.parseColor("#F21B2130"), Color.parseColor("#F10B0D12"))
+        ).apply {
+            cornerRadius = dp(18).toFloat()
+            setStroke(dp(1), Color.parseColor("#26FFFFFF"))
+        }
+        rail.setPadding(dp(10), dp(12), dp(10), dp(12))
         val sz = if (tvMode) 52 else 44
+        val logo = TextView(this).apply {
+            text = "N"
+            textSize = ts(20f)
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(ACCENT, CYAN_D)
+            ).apply { cornerRadius = dp(13).toFloat() }
+            contentDescription = "Nuvex"
+        }
+        rail.addView(logo, lp(dp(42), dp(42), 0f, 0).apply { bottomMargin = dp(4) })
+        val brand = TextView(this).apply {
+            text = "NUVEX"
+            textSize = ts(9f)
+            setTextColor(Color.parseColor("#B8C0D4"))
+            gravity = Gravity.CENTER
+            letterSpacing = 0.18f
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        rail.addView(brand, lp(WRAP, WRAP, 0f, 0).apply { bottomMargin = dp(12) })
         fun add(v: View) {
             val params = lp(dp(sz), dp(sz), 0f, 0)
-            params.topMargin = dp(6)
-            params.bottomMargin = dp(6)
+            params.topMargin = dp(4)
+            params.bottomMargin = dp(4)
             rail.addView(v, params)
         }
         add(railButton("tv", current == "live") { if (current != "live") go("live") })
         add(railButton("clapper", current == "vod") { if (current != "vod") go("vod") })
         add(railButton("reel", current == "series") { if (current != "series") go("series") })
+        val divider = View(this).apply { setBackgroundColor(Color.parseColor("#33FFFFFF")) }
+        rail.addView(
+            divider,
+            lp(dp(30), dp(1), 0f, 0).apply {
+                topMargin = dp(6)
+                bottomMargin = dp(6)
+            }
+        )
         add(railButton("more", false) { onMenu() })
         return rail
     }
