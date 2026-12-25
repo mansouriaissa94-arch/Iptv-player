@@ -2264,14 +2264,14 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(20), dp(16), dp(20), dp(20))
         }
 
-        fun addGroup(title: String, topMargin: Int = 0) {
+        fun addGroup(title: String, marginTop: Int = 0) {
             col.addView(
                 label(title, 12f, GRAY).apply {
                     typeface = Typeface.DEFAULT_BOLD
                     letterSpacing = 0.12f
                 },
                 lp(MATCH, WRAP, 0f, 0).apply {
-                    topMargin = dp(topMargin)
+                    topMargin = dp(marginTop)
                     bottomMargin = dp(8)
                 }
             )
@@ -2348,7 +2348,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), dp(4), dp(4), dp(12))
-            val logo = TextView(this).apply {
+            val logo = TextView(this@MainActivity).apply {
                 text = "N"
                 textSize = ts(26f)
                 setTextColor(Color.WHITE)
@@ -2357,7 +2357,7 @@ class MainActivity : AppCompatActivity() {
                 background = gradientBg(16)
             }
             addView(logo, lp(dp(52), dp(52), 0f, 0))
-            val titles = LinearLayout(this).apply {
+            val titles = LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(
                     label("Menu", 24f, TEXT).apply { typeface = Typeface.DEFAULT_BOLD },
