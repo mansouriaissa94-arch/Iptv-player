@@ -3564,25 +3564,28 @@ class MainActivity : AppCompatActivity() {
                 )
                 addView(list, lp(MATCH, 0, 1f, 0))
             }
-            val columnWidth = minOf(
-                dp(160),
-                (resources.displayMetrics.widthPixels * 0.42f).toInt()
+            val panelWidth = minOf(
+                dp(220),
+                (resources.displayMetrics.widthPixels * 0.75f).toInt()
             )
             val panelHeight = minOf(
-                dp(240),
-                (resources.displayMetrics.heightPixels * 0.55f).toInt()
+                dp(340),
+                (resources.displayMetrics.heightPixels * 0.65f).toInt()
             )
-            val columns = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
+            val panel = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
                 setPadding(dp(10), dp(8), dp(10), dp(8))
                 addView(
                     menuColumn("CATÉGORIES", categoryList),
-                    lp(columnWidth, panelHeight, 0f, 0).apply { rightMargin = dp(8) }
+                    lp(MATCH, 0, 0.38f, 0)
                 )
                 addView(
                     menuColumn("CHAÎNES", channelList),
-                    lp(columnWidth, panelHeight, 0f, 0)
+                    lp(MATCH, 0, 0.62f, 0).apply { topMargin = dp(4) }
                 )
+            }
+            val panelBox = FrameLayout(this).apply {
+                addView(panel, FrameLayout.LayoutParams(panelWidth, panelHeight))
             }
             val d = AlertDialog.Builder(this)
                 .setCustomTitle(
@@ -3591,12 +3594,13 @@ class MainActivity : AppCompatActivity() {
                         setPadding(dp(16), dp(12), dp(16), dp(4))
                     }
                 )
-                .setView(columns)
+                .setView(panelBox)
                 .setNegativeButton("Fermer", null)
                 .create()
             dialog = d
             d.show()
             styleDialog(d, white = true)
+            d.window?.setGravity(Gravity.START or Gravity.CENTER_VERTICAL)
         }
 
         fun showChannelNumberDialog() {
