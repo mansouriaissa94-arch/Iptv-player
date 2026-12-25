@@ -809,6 +809,22 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun openExternalPlayer(url: String) {
+        if (url.isBlank()) {
+            toast("Lecture impossible : lien vide")
+            return
+        }
+        player?.pause()
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(Uri.parse(url), "video/*")
+        }
+        try {
+            startActivity(Intent.createChooser(intent, "Ouvrir avec un lecteur"))
+        } catch (e: Exception) {
+            toast("Aucun lecteur externe compatible n’est installé")
+        }
+    }
+
     private fun openTrailer(t: String) {
         val url = if (t.startsWith("http")) t else "https://www.youtube.com/watch?v=$t"
         try {
@@ -2498,6 +2514,10 @@ class MainActivity : AppCompatActivity() {
     private fun dataSaverEnabled(): Boolean =
         getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("dataSaver", false)
 
+    private fun externalPlayerEnabled(): Boolean =
+        getSharedPreferences("settings", Context.MODE_PRIVATE)
+            .getBoolean("externalPlayer", false)
+
     private fun isMeteredNetwork(): Boolean {
         val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val network = cm.activeNetwork ?: return false
@@ -2738,6 +2758,33 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
+        val externalPlayerPref = getSharedPreferences("settings", Context.MODE_PRIVATE)
+            .getBoolean("externalPlayer", false)
+        val playerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        playerRow.addView(
+            label("Lecteur vidéo", 13f, GRAY),
+            lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(10) }
+        )
+        playerRow.addView(
+            settingChip("Intégré", !externalPlayerPref) {
+                getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
+                    .putBoolean("externalPlayer", false).apply()
+                toast("Lecteur intégré activé")
+            },
+            lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(8) }
+        )
+        playerRow.addView(
+            settingChip("Application externe", externalPlayerPref) {
+                getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
+                    .putBoolean("externalPlayer", true).apply()
+                player?.pause()
+                toast("Prochaine lecture avec une application externe")
+            }
+        )
+
         val dataCheck = CheckBox(this).apply {
             text = "Économiser les données (réseau mobile)"
             textSize = ts(14f)
@@ -2800,6 +2847,10 @@ class MainActivity : AppCompatActivity() {
                 lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(12) }
             )
             addView(card(modeRow), lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(12) })
+            addView(
+                card(HorizontalScrollView(this@MainActivity).apply { addView(playerRow) }),
+                lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(12) }
+            )
             addView(card(dataCheck), lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(16) })
             addView(exportBtn, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(16) })
             addView(importBtn, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(8) })
@@ -5478,12 +5529,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun play(url: String, key: String?) {
-        val p = player ?: return
         saveProgress()
         currentKey = key
         if (key != null && (key.startsWith("live:") || key.startsWith("vod:"))) {
             recordPlay(key)
         }
+        if (externalPlayerEnabled()) {
+            openExternalPlayer(url)
+            return
+        }
+        val p = player ?: return
         val tb = p.trackSelectionParameters.buildUpon()
         if (dataSaverEnabled() && isMeteredNetwork()) {
             tb.setMaxVideoSize(1280, 720)
