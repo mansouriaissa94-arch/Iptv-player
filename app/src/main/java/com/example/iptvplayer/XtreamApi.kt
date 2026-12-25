@@ -5,6 +5,9 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 data class XCategory(val id: String, val name: String)
 
@@ -114,6 +117,60 @@ class XtreamApi(
     }
 
     override fun liveUrl(id: String) = "$base/live/$user/$pass/$id.m3u8"
+
+    fun findCatchupUrl(
+        streamId: String,
+        startEpoch: Long,
+        durationSec: Long,
+        preferredExtension: String = "m3u8"
+    ): String? {
+        val start = SimpleDateFormat("yyyy-MM-dd:HH-mm", Locale.ROOT)
+            .format(Date(startEpoch * 1000))
+        val duration = (durationSec / 60).coerceAtLeast(1)
+        val otherExtension = if (preferredExtension == "ts") "m3u8" else "ts"
+        for (extension in listOf(preferredExtension, otherExtension)) {
+            val url = "$base/timeshift/$user/$pass/$duration/$start/$streamId.$extension"
+            if (catchupAvailable(url)) return url
+        }
+        return null
+    }
+
+    private fun catchupAvailable(url: String): Boolean {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        try {
+            conn.connectTimeout = 5000
+            conn.readTimeout = 5000
+            conn.requestMethod = "HEAD"
+            conn.instanceFollowRedirects = true
+            val code = conn.responseCode
+            if (code == 405 || code == 501) return catchupAvailableGet(url)
+            val type = conn.contentType.orEmpty().lowercase(Locale.ROOT)
+            return code in 200..299 && !type.contains("text/html")
+        } catch (e: Exception) {
+            return false
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun catchupAvailableGet(url: String): Boolean {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        try {
+            conn.connectTimeout = 5000
+            conn.readTimeout = 5000
+            conn.setRequestProperty("Range", "bytes=0-0")
+            conn.instanceFollowRedirects = true
+            val code = conn.responseCode
+            if (code in 200..299) conn.inputStream.close()
+            val type = conn.contentType.orEmpty().lowercase(Locale.ROOT)
+            return code in 200..299 && !type.contains("text/html")
+        } catch (e: Exception) {
+            return false
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     override fun movieUrl(id: String, ext: String?) = "$base/movie/$user/$pass/$id.${ext ?: "mp4"}"
     override fun episodeUrl(id: String, ext: String?) = "$base/series/$user/$pass/$id.${ext ?: "mp4"}"
 

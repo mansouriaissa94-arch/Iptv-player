@@ -130,6 +130,9 @@ class MainActivity : AppCompatActivity() {
     private var suppressMainPageDone = false
     private var pendingMenuDone: (() -> Unit)? = null
     private var pendingChannelId: String? = null
+    private var pendingCatchupUrl: String? = null
+    private var pendingCatchupKey: String? = null
+    private var catchupJob: Job? = null
     private var pendingOpenAfterConnect: Pair<String, String>? = null
     private var pendingSectionQuery: String? = null
     private val globalApis = ConcurrentHashMap<String, TvApi>()
@@ -2512,6 +2515,9 @@ class MainActivity : AppCompatActivity() {
         addRow("list", "Format de flux", "MPEG-TS (.ts) / HLS (.m3u8)") {
             showStreamFormatPage()
         }
+        addRow("list", "RATTRAPER", "Choisir une chaîne puis un programme passé") {
+            showGuide(null, null, catchupOnly = true)
+        }
         col.addView(
             View(this).apply { setBackgroundColor(LINE) },
             lp(MATCH, dp(1), 0f, 0).apply {
@@ -3518,13 +3524,54 @@ class MainActivity : AppCompatActivity() {
         toast("Rappel annulé")
     }
 
-    private fun showGuide(channelId: String?, channelName: String?) {
+    private fun playCatchup(channelId: String?, program: XProgram) {
+        val a = api as? XtreamApi
+        if (a == null || channelId == null) {
+            toast("Rattrapage indisponible pour cette chaîne")
+            return
+        }
+        catchupJob?.cancel()
+        toast("Recherche d’un rattrapage...")
+        catchupJob = scope.launch {
+            val url = try {
+                withContext(Dispatchers.IO) {
+                    a.findCatchupUrl(
+                        channelId,
+                        program.start,
+                        (program.stop - program.start).coerceAtLeast(60),
+                        if (streamFormat() == "mpegts") "ts" else "m3u8"
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            if (url == null) {
+                toast("Rattrapage indisponible pour ce programme")
+                return@launch
+            }
+            pendingCatchupUrl = url
+            pendingCatchupKey = "catchup:$channelId:${program.start}"
+            pendingChannelId = channelId
+            showSection("live")
+        }
+    }
+
+    private fun showGuide(
+        channelId: String?,
+        channelName: String?,
+        catchupOnly: Boolean = false
+    ) {
         val a = api ?: return
         val backBtn = circleIcon("back", 8).apply {
-            setOnClickListener { showSection("live") }
+            setOnClickListener {
+                catchupJob?.cancel()
+                showSection("live")
+            }
         }.tvFocus(20)
         val titleT = TextView(this).apply {
-            text = "Guide TV"
+            text = if (catchupOnly) "Rattrapage" else "Guide TV"
             textSize = ts(20f)
             setTextColor(TEXT)
             typeface = Typeface.DEFAULT_BOLD
@@ -3539,12 +3586,18 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(12), dp(8), dp(12), dp(8))
         }.tvFocus(10)
 
+        var selectedChannelId = channelId
+
         fun showProgrammes(programs: List<XProgram>) {
             listCol.removeAllViews()
             val chan = channelBtn.text.toString()
             val nowSec = System.currentTimeMillis() / 1000
             val weekEnd = nowSec + 7 * 24 * 3600
-            val visible = programs.filter { it.stop >= nowSec - 3600 && it.start <= weekEnd }
+            val pastLimit = if (catchupOnly) nowSec - 7L * 24 * 3600 else nowSec - 3600
+            val visible = programs.filter {
+                it.stop >= pastLimit && it.start <= weekEnd &&
+                    (!catchupOnly || it.stop <= nowSec)
+            }
             if (visible.isEmpty()) {
                 listCol.addView(
                     label("Aucun programme disponible pour cette chaîne", 13f, GRAY),
@@ -3597,14 +3650,24 @@ class MainActivity : AppCompatActivity() {
                     setPadding(dp(10), dp(6), dp(10), dp(6))
                     addView(nameT)
                     addView(timeT)
-                    setOnLongClickListener {
-                        if (hasReminder(chan, p.title)) {
-                            removeReminder(chan, p.title, timeFormat.format(Date(startMs)))
-                        } else {
-                            addReminder(chan, p.title, p.start)
+                    if (catchupOnly) {
+                        setOnClickListener { playCatchup(selectedChannelId, p) }
+                        addView(
+                            label("RATTRAPER", 12f, CYAN).apply {
+                                setPadding(dp(4), dp(4), dp(4), 0)
+                            },
+                            lp(WRAP, WRAP, 0f, 0).apply { topMargin = dp(4) }
+                        )
+                    } else {
+                        setOnLongClickListener {
+                            if (hasReminder(chan, p.title)) {
+                                removeReminder(chan, p.title, timeFormat.format(Date(startMs)))
+                            } else {
+                                addReminder(chan, p.title, p.start)
+                            }
+                            showProgrammes(programs)
+                            true
                         }
-                        showProgrammes(programs)
-                        true
                     }
                 }
                 listCol.addView(row, lp(MATCH, WRAP, 0f, 0).apply { bottomMargin = dp(4) })
@@ -3619,7 +3682,7 @@ class MainActivity : AppCompatActivity() {
                 val names = (cacheLive ?: emptyList()).map { it.name }
                 val programs = try {
                     withContext(Dispatchers.IO) {
-                        val local = channelId?.let { api?.sourceEpg(it, name, 7) }
+                        val local = selectedChannelId?.let { api?.sourceEpg(it, name, 7) }
                         if (!local.isNullOrEmpty()) local else InternetEpg.load(name, names)
                     }
                 } catch (e: Exception) {
@@ -3638,6 +3701,7 @@ class MainActivity : AppCompatActivity() {
             AlertDialog.Builder(this)
                 .setTitle("Chaîne")
                 .setItems(list.map { it.name }.toTypedArray()) { _, which ->
+                    selectedChannelId = list[which].id
                     load(list[which].name)
                 }
                 .show()
@@ -3678,16 +3742,28 @@ class MainActivity : AppCompatActivity() {
             addView(scroll, lp(MATCH, 0, 1f, 0).apply { setMargins(dp(8), dp(4), dp(8), dp(8)) })
         }
         setScreen(content)
-        onBack = { showSection("live") }
+        onBack = {
+            catchupJob?.cancel()
+            showSection("live")
+        }
         channelBtn.setOnClickListener { pickChannel() }
-        val initialName = channelName ?: cacheLive?.firstOrNull { it.id == channelId }?.name
-        if (!initialName.isNullOrEmpty()) {
-            load(initialName)
-        } else {
+        if (catchupOnly) {
+            channelBtn.text = "Choisir une chaîne"
             listCol.addView(
-                label("Choisissez une chaîne pour voir son guide", 13f, GRAY),
+                label("Choisissez d’abord une chaîne", 13f, GRAY),
                 lp(MATCH, WRAP, 0f, 0)
             )
+            pickChannel()
+        } else {
+            val initialName = channelName ?: cacheLive?.firstOrNull { it.id == channelId }?.name
+            if (!initialName.isNullOrEmpty()) {
+                load(initialName)
+            } else {
+                listCol.addView(
+                    label("Choisissez une chaîne pour voir son guide", 13f, GRAY),
+                    lp(MATCH, WRAP, 0f, 0)
+                )
+            }
         }
     }
 
@@ -4095,14 +4171,17 @@ class MainActivity : AppCompatActivity() {
             fullscreenEpgNow?.text = "Maintenant: $nowTitle"
             fullscreenEpgNext?.text = "Suivant: $nextTitle"
             epgList.removeAllViews()
-            if (programs.isEmpty()) {
+            val visiblePrograms = programs.filter {
+                it.stop >= System.currentTimeMillis() / 1000 - 3600
+            }
+            if (visiblePrograms.isEmpty()) {
                 epgList.addView(
                     label("Programme indisponible pour cette chaîne", 13f, GRAY),
                     lp(MATCH, WRAP, 0f, 0)
                 )
                 return
             }
-            for (p in programs) {
+            for (p in visiblePrograms) {
                 val titleT = TextView(this).apply {
                     text = p.title
                     textSize = ts(14f)
@@ -6198,10 +6277,36 @@ class MainActivity : AppCompatActivity() {
             entries = baseEntries + cachedCats.map { it.id to it.name }
             refreshCats()
         }
+        fun playPendingCatchup() {
+            if (mode != "live") return
+            val url = pendingCatchupUrl ?: return
+            val channel = pendingChannelId ?: return
+            val item = all.firstOrNull { it.id == channel }
+            if (item == null) {
+                pendingCatchupUrl = null
+                pendingCatchupKey = null
+                pendingChannelId = null
+                toast("Chaîne introuvable pour le rattrapage")
+                return
+            }
+            val key = pendingCatchupKey
+            pendingCatchupUrl = null
+            pendingCatchupKey = null
+            pendingChannelId = null
+            liveId = item.id
+            liveIndex = shown.indexOfFirst { it.id == item.id }.coerceAtLeast(0)
+            addRecent("live:${item.id}")
+            play(url, key)
+            loadEpg(item)
+            itemsView.setSelection(liveIndex)
+            updateLiveFullscreenTitle()
+        }
+
         if (cachedItems != null) {
             all = cachedItems
             refresh()
             focusList()
+            playPendingCatchup()
         }
         if (cachedCats != null && cachedItems != null) return
 
@@ -6236,6 +6341,7 @@ class MainActivity : AppCompatActivity() {
                     all = items
                     refresh()
                     focusList()
+                    playPendingCatchup()
                     toast("${all.size} éléments")
                     val pending = pendingChannelId
                     if (pending != null && mode == "live") {

@@ -63,6 +63,7 @@ object InternetEpg {
         val idToTokens = mutableMapOf<String, Set<String>>()
         val result = mutableMapOf<Set<String>, MutableList<XProgram>>()
         val now = System.currentTimeMillis() / 1000
+        val pastLimit = now - 7L * 24 * 3600
         conn.inputStream.buffered().use { stream ->
             val parser = XmlPullParserFactory.newInstance().newPullParser()
             parser.setInput(stream, null)
@@ -96,7 +97,7 @@ object InternetEpg {
                             val t = progChannel?.let { idToTokens[it] }
                             val title = progTitle
                             if (t != null && title != null && progStart > 0 &&
-                                progStop >= now - 3600 && wanted.any { matches(it, t) }
+                                progStop >= pastLimit && wanted.any { matches(it, t) }
                             ) {
                                 result.getOrPut(t) { mutableListOf() }.add(
                                     XProgram(
