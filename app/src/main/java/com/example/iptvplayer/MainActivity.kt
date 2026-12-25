@@ -2154,6 +2154,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showMainMenu(mode: String) {
+        var dialog: AlertDialog? = null
         val items = listOf(
             Triple("🔍", "Recherche globale") { showGlobalSearch { showSection(mode) } },
             Triple("👥", "Comptes IPTV") { showAccounts { showSection(mode) } },
@@ -2163,19 +2164,60 @@ class MainActivity : AppCompatActivity() {
         )
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(4), dp(4), dp(4), dp(4))
+            setPadding(dp(12), dp(8), dp(12), dp(12))
         }
+        col.addView(
+            label("Nuvex • navigation", 12f, GRAY),
+            lp(MATCH, WRAP, 0f, 0).apply { bottomMargin = dp(12) }
+        )
         items.forEach { (emoji, labelText, action) ->
-            val row = TextView(this).apply {
-                text = "$emoji  $labelText"
-                textSize = ts(16f)
+            val subtitle = when (labelText) {
+                "Recherche globale" -> "TV, films et séries"
+                "Comptes IPTV" -> "Gérer les connexions"
+                "Profils" -> "Profils et contrôle parental"
+                "Réglages" -> "Thème, affichage et options"
+                else -> "Quitter le compte actuel"
+            }
+            val badge = TextView(this).apply {
+                text = emoji
+                textSize = ts(18f)
+                gravity = Gravity.CENTER
                 setTextColor(Color.WHITE)
-                setPadding(dp(16), dp(14), dp(16), dp(14))
-                background = round(CARD, 10)
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.LEFT_RIGHT,
+                    intArrayOf(ACCENT, CYAN_D)
+                ).apply { cornerRadius = dp(12).toFloat() }
+            }
+            val texts = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(
+                    label(labelText, 15f).apply { typeface = Typeface.DEFAULT_BOLD },
+                    lp(MATCH, WRAP, 0f, 0)
+                )
+                addView(
+                    label(subtitle, 11f, GRAY),
+                    lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(2) }
+                )
+            }
+            val arrow = TextView(this).apply {
+                text = "›"
+                textSize = ts(24f)
+                setTextColor(GRAY)
+                gravity = Gravity.CENTER
+            }
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(10), dp(10), dp(12), dp(10))
+                background = round(CARD, 14)
+                addView(badge, lp(dp(42), dp(42), 0f, 0))
+                addView(texts, lp(0, WRAP, 1f, 0).apply { leftMargin = dp(12) })
+                addView(arrow, lp(WRAP, WRAP, 0f, 0).apply { leftMargin = dp(8) })
                 setOnClickListener {
+                    dialog?.dismiss()
                     action()
                 }
-            }.tvFocus(10)
+            }.tvFocus(14)
             col.addView(row, lp(MATCH, WRAP, 0f, 0).apply { bottomMargin = dp(8) })
         }
         val d = AlertDialog.Builder(this)
@@ -2183,8 +2225,7 @@ class MainActivity : AppCompatActivity() {
             .setView(ScrollView(this).apply { isFillViewport = true; addView(col) })
             .setNegativeButton("Fermer", null)
             .create()
-        d.setCancelable(true)
-        d.setCanceledOnTouchOutside(true)
+        dialog = d
         d.show()
     }
 
@@ -2582,15 +2623,26 @@ class MainActivity : AppCompatActivity() {
         importBtn.setOnClickListener {
             importPicker.launch(arrayOf("*/*"))
         }
+        importBtn.background = outline(CARD2, 10)
+        fun card(content: View) = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = round(CARD, 14)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            addView(content, lp(MATCH, WRAP, 0f, 0))
+        }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(16), dp(20), dp(16))
+            addView(
+                label("Personnalise Nuvex", 12f, GRAY),
+                lp(MATCH, WRAP, 0f, 0).apply { bottomMargin = dp(12) }
+            )
             addView(
                 label("Thème de couleurs", 15f).apply { typeface = Typeface.DEFAULT_BOLD },
                 lp(MATCH, WRAP, 0f, 0)
             )
             addView(
-                HorizontalScrollView(this@MainActivity).apply { addView(themeRow) },
+                card(HorizontalScrollView(this@MainActivity).apply { addView(themeRow) }),
                 lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(8) }
             )
             addView(
@@ -2598,17 +2650,17 @@ class MainActivity : AppCompatActivity() {
                 lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(16) }
             )
             addView(
-                HorizontalScrollView(this@MainActivity).apply { addView(accentRow) },
+                card(HorizontalScrollView(this@MainActivity).apply { addView(accentRow) }),
                 lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(8) }
             )
-            addView(displayRow, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(16) })
-            addView(thumbRow, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(12) })
-            addView(densityRow, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(12) })
+            addView(card(displayRow), lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(16) })
+            addView(card(thumbRow), lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(12) })
+            addView(card(densityRow), lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(12) })
             addView(
-                HorizontalScrollView(this@MainActivity).apply { addView(textRow) },
+                card(HorizontalScrollView(this@MainActivity).apply { addView(textRow) }),
                 lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(12) }
             )
-            addView(dataCheck, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(16) })
+            addView(card(dataCheck), lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(16) })
             addView(exportBtn, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(16) })
             addView(importBtn, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(8) })
             addView(
