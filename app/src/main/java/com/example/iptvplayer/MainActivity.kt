@@ -2160,18 +2160,23 @@ class MainActivity : AppCompatActivity() {
         showSection(p.first)
     }
 
-    private fun styleDialog(dialog: AlertDialog) {
+    private fun styleDialog(dialog: AlertDialog, white: Boolean = false) {
         dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         dialog.window?.decorView?.apply {
             background = round(
-                if (darkMode) Color.parseColor("#B3303038") else Color.parseColor("#B3F4F6FB"),
+                when {
+                    white -> Color.parseColor("#B3FFFFFF")
+                    darkMode -> Color.parseColor("#B3303038")
+                    else -> Color.parseColor("#B3F4F6FB")
+                },
                 20
             )
             clipToOutline = true
         }
-        dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(TEXT)
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(TEXT)
-        dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.setTextColor(TEXT)
+        val buttonColor = if (white) Color.DKGRAY else TEXT
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(buttonColor)
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(buttonColor)
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.setTextColor(buttonColor)
     }
 
     private fun showMainMenu(mode: String) {
@@ -3457,17 +3462,141 @@ class MainActivity : AppCompatActivity() {
                 toast("Aucune chaîne disponible")
                 return
             }
-            val d = AlertDialog.Builder(this)
-                .setTitle("Liste des chaînes")
-                .setItems(
-                    all.mapIndexed { index, item -> "${index + 1}. ${item.name}" }.toTypedArray()
-                ) { _, which ->
-                    goToChannelNumber(which + 1)
+            if (entries.isEmpty()) return
+            fun channelsFor(category: String): List<XItem> = when (category) {
+                CAT_FAV -> all.filter { isFavorite("live:${it.id}") }
+                CAT_RECENT -> {
+                    val order = recentKeys()
+                    val map = all.associateBy { "live:${it.id}" }
+                    order.mapNotNull { map[it] }
                 }
+                CAT_ALL -> all
+                else -> all.filter { it.categoryId == category }
+            }
+            var dialog: AlertDialog? = null
+            var categoryIndex = selected.coerceIn(0, entries.lastIndex)
+            val channelNumbers = all.mapIndexed { index, item -> item.id to index + 1 }.toMap()
+            val categoryAdapter = object : BaseAdapter() {
+                override fun getCount() = entries.size
+                override fun getItem(position: Int) = entries[position]
+                override fun getItemId(position: Int) = position.toLong()
+                override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                    val t = (convertView as? TextView) ?: TextView(this@MainActivity).apply {
+                        textSize = ts(13f)
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(dp(10), dp(8), dp(10), dp(8))
+                    }
+                    val active = position == categoryIndex
+                    t.text = entries[position].second
+                    t.setTextColor(if (active) Color.WHITE else Color.parseColor("#17202B"))
+                    t.background = if (active) gradientBg(10)
+                    else round(Color.parseColor("#1A000000"), 10)
+                    return t
+                }
+            }
+            val channelAdapter = object : BaseAdapter() {
+                var channels: List<XItem> = channelsFor(entries[categoryIndex].first)
+                override fun getCount() = channels.size
+                override fun getItem(position: Int) = channels[position]
+                override fun getItemId(position: Int) = position.toLong()
+                override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                    val t = (convertView as? TextView) ?: TextView(this@MainActivity).apply {
+                        textSize = ts(13f)
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(dp(10), dp(8), dp(10), dp(8))
+                    }
+                    val item = channels[position]
+                    val active = item.id == liveId
+                    t.text = "${channelNumbers[item.id] ?: 0}. ${item.name}"
+                    t.setTextColor(if (active) Color.WHITE else Color.parseColor("#17202B"))
+                    t.background = if (active) gradientBg(10)
+                    else round(Color.parseColor("#1A000000"), 10)
+                    return t
+                }
+            }
+            val categoryList = ListView(this).apply {
+                adapter = categoryAdapter
+                divider = ColorDrawable(Color.TRANSPARENT)
+                dividerHeight = dp(4)
+                setSelector(android.R.color.transparent)
+                if (tvMode) {
+                    setSelector(selectorRing())
+                    setDrawSelectorOnTop(true)
+                }
+                setOnItemClickListener { _, _, position, _ ->
+                    categoryIndex = position
+                    categoryAdapter.notifyDataSetChanged()
+                    channelAdapter.channels = channelsFor(entries[position].first)
+                    channelAdapter.notifyDataSetChanged()
+                }
+            }
+            val channelList = ListView(this).apply {
+                adapter = channelAdapter
+                divider = ColorDrawable(Color.TRANSPARENT)
+                dividerHeight = dp(4)
+                setSelector(android.R.color.transparent)
+                if (tvMode) {
+                    setSelector(selectorRing())
+                    setDrawSelectorOnTop(true)
+                }
+                setOnItemClickListener { _, _, position, _ ->
+                    val item = channelAdapter.channels.getOrNull(position) ?: return@setOnItemClickListener
+                    val allIndex = all.indexOfFirst { it.id == item.id }
+                    if (allIndex >= 0) {
+                        dialog?.dismiss()
+                        goToChannelNumber(allIndex + 1)
+                    }
+                }
+            }
+            fun menuColumn(title: String, list: ListView) = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = round(Color.parseColor("#33FFFFFF"), 12)
+                addView(
+                    label(title, 12f, Color.DKGRAY).apply {
+                        typeface = Typeface.DEFAULT_BOLD
+                        setPadding(dp(8), dp(6), dp(8), dp(6))
+                    },
+                    lp(MATCH, WRAP, 0f, 0)
+                )
+                addView(list, lp(MATCH, 0, 1f, 0))
+            }
+            val columnWidth = minOf(
+                dp(160),
+                (resources.displayMetrics.widthPixels * 0.42f).toInt()
+            )
+            val panelHeight = minOf(
+                dp(240),
+                (resources.displayMetrics.heightPixels * 0.55f).toInt()
+            )
+            val columns = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                addView(
+                    menuColumn("CATÉGORIES", categoryList),
+                    lp(columnWidth, panelHeight, 0f, 0).apply { rightMargin = dp(8) }
+                )
+                addView(
+                    menuColumn("CHAÎNES", channelList),
+                    lp(columnWidth, panelHeight, 0f, 0)
+                )
+            }
+            val d = AlertDialog.Builder(this)
+                .setCustomTitle(
+                    label("Liste des chaînes", 20f, Color.DKGRAY).apply {
+                        typeface = Typeface.DEFAULT_BOLD
+                        setPadding(dp(16), dp(12), dp(16), dp(4))
+                    }
+                )
+                .setView(columns)
                 .setNegativeButton("Fermer", null)
                 .create()
+            dialog = d
             d.show()
-            styleDialog(d)
+            styleDialog(d, white = true)
         }
 
         fun showChannelNumberDialog() {
