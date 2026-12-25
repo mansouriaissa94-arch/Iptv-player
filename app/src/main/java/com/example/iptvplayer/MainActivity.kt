@@ -2426,13 +2426,23 @@ class MainActivity : AppCompatActivity() {
         val values = arrayOf("nuvex", "ocean", "sunset", "forest", "noir", "violet", "rubis")
         val current = getSharedPreferences("theme", Context.MODE_PRIVATE)
             .getString("name", "nuvex") ?: "nuvex"
+        fun refreshChips(row: LinearLayout, selectedText: String) {
+            for (i in 0 until row.childCount) {
+                val chip = row.getChildAt(i) as? TextView ?: continue
+                val value = chip.tag as? String ?: continue
+                val selected = value == selectedText
+                chip.background = if (selected) gradientBg(18) else outline(CARD, 18)
+                chip.setTextColor(if (selected) Color.WHITE else Color.parseColor("#D0D4E0"))
+            }
+        }
         val themeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         values.forEachIndexed { i, v ->
             val selected = v == current
             val b = TextView(this).apply {
                 text = names[i]
+                tag = names[i]
                 textSize = ts(13f)
-                setTextColor(Color.WHITE)
+                setTextColor(if (selected) Color.WHITE else Color.parseColor("#D0D4E0"))
                 gravity = Gravity.CENTER
                 background = if (selected) gradientBg(18) else outline(CARD, 18)
                 setPadding(dp(10), dp(8), dp(10), dp(8))
@@ -2440,6 +2450,7 @@ class MainActivity : AppCompatActivity() {
                     getSharedPreferences("theme", Context.MODE_PRIVATE).edit()
                         .putString("name", v).apply()
                     applyTheme(v)
+                    refreshChips(themeRow, names[i])
                     showSection(currentSectionMode)
                     toast("Thème : ${names[i]}")
                 }
@@ -2459,6 +2470,15 @@ class MainActivity : AppCompatActivity() {
             "Or" to "#FFC107"
         )
         val accentRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val accentContainers = mutableListOf<Pair<String?, FrameLayout>>()
+        fun refreshAccents() {
+            val selectedAccent = getSharedPreferences("theme", Context.MODE_PRIVATE)
+                .getString("accent", null)
+            accentContainers.forEach { (hex, container) ->
+                val selected = if (hex == null) selectedAccent == null else selectedAccent == hex
+                container.background = if (selected) outline(Color.WHITE, 22) else null
+            }
+        }
         accents.forEach { (accentName, hex) ->
             val selected = if (hex == null) currentAccent == null else currentAccent == hex
             val swatch = View(this).apply {
@@ -2472,11 +2492,15 @@ class MainActivity : AppCompatActivity() {
                     val e = getSharedPreferences("theme", Context.MODE_PRIVATE).edit()
                     if (hex == null) e.remove("accent") else e.putString("accent", hex)
                     e.apply()
-                    applyTheme(current)
+                    val themeName = getSharedPreferences("theme", Context.MODE_PRIVATE)
+                        .getString("name", "nuvex") ?: "nuvex"
+                    applyTheme(themeName)
+                    refreshAccents()
                     showSection(currentSectionMode)
                     toast(if (hex == null) "Accent : couleur du thème" else "Accent : $accentName")
                 }
             }.tvFocus(10)
+            accentContainers.add(hex to container)
             accentRow.addView(
                 container,
                 lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(6) }
@@ -2484,13 +2508,15 @@ class MainActivity : AppCompatActivity() {
         }
         fun settingChip(text: String, selected: Boolean, onClick: () -> Unit) = TextView(this).apply {
             this.text = text
+            tag = text
             textSize = ts(13f)
-            setTextColor(Color.WHITE)
+            setTextColor(if (selected) Color.WHITE else Color.parseColor("#D0D4E0"))
             gravity = Gravity.CENTER
             background = if (selected) gradientBg(18) else outline(CARD, 18)
             setPadding(dp(16), dp(8), dp(16), dp(8))
             setOnClickListener {
                 onClick()
+                (parent as? LinearLayout)?.let { refreshChips(it, text.toString()) }
             }
         }.tvFocus(18)
 
@@ -2673,7 +2699,7 @@ class MainActivity : AppCompatActivity() {
             )
         }
         val d = AlertDialog.Builder(this)
-            .setTitle("Réglages")
+            .setCustomTitle(gradientTitle("Réglages", 22f))
             .setView(ScrollView(this).apply { addView(box) })
             .setNegativeButton("Fermer", null)
             .create()
