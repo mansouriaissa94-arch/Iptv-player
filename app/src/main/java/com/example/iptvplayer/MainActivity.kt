@@ -3564,24 +3564,25 @@ class MainActivity : AppCompatActivity() {
                 )
                 addView(list, lp(MATCH, 0, 1f, 0))
             }
-            val panelWidth = minOf(
-                dp(220),
-                (resources.displayMetrics.widthPixels * 0.75f).toInt()
+            val columnWidth = minOf(
+                dp(160),
+                (resources.displayMetrics.widthPixels * 0.42f).toInt()
             )
             val panelHeight = minOf(
-                dp(340),
-                (resources.displayMetrics.heightPixels * 0.65f).toInt()
+                dp(240),
+                (resources.displayMetrics.heightPixels * 0.55f).toInt()
             )
+            val panelWidth = columnWidth * 2 + dp(24)
             val panel = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
+                orientation = LinearLayout.HORIZONTAL
                 setPadding(dp(10), dp(8), dp(10), dp(8))
                 addView(
                     menuColumn("CATÉGORIES", categoryList),
-                    lp(MATCH, 0, 0.38f, 0)
+                    lp(columnWidth, MATCH, 0f, 0)
                 )
                 addView(
                     menuColumn("CHAÎNES", channelList),
-                    lp(MATCH, 0, 0.62f, 0).apply { topMargin = dp(4) }
+                    lp(columnWidth, MATCH, 0f, 0).apply { leftMargin = dp(4) }
                 )
             }
             val panelBox = FrameLayout(this).apply {
