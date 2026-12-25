@@ -120,6 +120,21 @@ class MainActivity : AppCompatActivity() {
         val star: TextView
     )
 
+    private data class MultiLayout(
+        val id: String,
+        val label: String,
+        val slots: Int
+    )
+
+    private val multiLayouts = listOf(
+        MultiLayout("grid4", "4 écrans", 4),
+        MultiLayout("hero4", "Grand + 3", 4),
+        MultiLayout("hero3", "Grand + 2", 3),
+        MultiLayout("bottom3", "2 + grand", 3),
+        MultiLayout("columns2", "2 colonnes", 2),
+        MultiLayout("rows2", "2 rangées", 2)
+    )
+
     private val scope: CoroutineScope = MainScope()
     private var player: ExoPlayer? = null
     private var multiPlayers: List<ExoPlayer>? = null
@@ -698,6 +713,73 @@ class MainActivity : AppCompatActivity() {
                 update(e.y)
             }
             return true
+        }
+    }
+
+    private inner class MultiLayoutIcon(
+        ctx: Context,
+        private val kind: String
+    ) : View(ctx) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 4f
+            color = Color.WHITE
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val w = width.toFloat()
+            val h = height.toFloat()
+            if (w <= 0f || h <= 0f) return
+            val left = 2f
+            val top = 2f
+            val right = w - 2f
+            val bottom = h - 2f
+            val gap = 6f
+
+            fun box(l: Float, t: Float, r: Float, b: Float) {
+                canvas.drawRect(l, t, r, b, paint)
+            }
+
+            when (kind) {
+                "grid4" -> {
+                    val x = w / 2f
+                    val y = h / 2f
+                    box(left, top, x - gap / 2f, y - gap / 2f)
+                    box(x + gap / 2f, top, right, y - gap / 2f)
+                    box(left, y + gap / 2f, x - gap / 2f, bottom)
+                    box(x + gap / 2f, y + gap / 2f, right, bottom)
+                }
+                "hero4", "hero3" -> {
+                    val split = h * 0.55f
+                    box(left, top, right, split - gap / 2f)
+                    val count = if (kind == "hero4") 3 else 2
+                    val cellWidth = (right - left) / count
+                    for (i in 0 until count) {
+                        box(
+                            left + i * cellWidth + if (i == 0) 0f else gap / 2f,
+                            split + gap / 2f,
+                            left + (i + 1) * cellWidth - if (i == count - 1) 0f else gap / 2f,
+                            bottom
+                        )
+                    }
+                }
+                "bottom3" -> {
+                    val split = h * 0.45f
+                    box(left, top, w / 2f - gap / 2f, split - gap / 2f)
+                    box(w / 2f + gap / 2f, top, right, split - gap / 2f)
+                    box(left, split + gap / 2f, right, bottom)
+                }
+                "columns2" -> {
+                    box(left, top, w / 2f - gap / 2f, bottom)
+                    box(w / 2f + gap / 2f, top, right, bottom)
+                }
+                "rows2" -> {
+                    box(left, top, right, h / 2f - gap / 2f)
+                    box(left, h / 2f + gap / 2f, right, bottom)
+                }
+                else -> box(left, top, right, bottom)
+            }
         }
     }
 
@@ -4066,10 +4148,80 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun showMultiScreen(initialChannelId: String? = null) {
+    private fun showMultiScreenLayoutChooser(initialChannelId: String?) {
+        val frame = currentScreenRoot ?: return
+        val previousBack = onBack
+        val previousKeyHandler = keyHandler
+        val overlay = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(BG)
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            tag = "multi_layout_chooser"
+        }
+
+        fun closeChooser() {
+            (overlay.parent as? ViewGroup)?.removeView(overlay)
+            onBack = previousBack
+            keyHandler = previousKeyHandler
+        }
+
+        overlay.addView(
+            label("Choisir une disposition multi-écrans", 20f, TEXT).apply {
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+            },
+            lp(MATCH, WRAP, 0f, 0).apply { bottomMargin = dp(16) }
+        )
+        val grid = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        multiLayouts.chunked(3).forEach { rowLayouts ->
+            val row = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            rowLayouts.forEach { layout ->
+                val card = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    background = round(CARD, 12)
+                    setPadding(dp(8), dp(8), dp(8), dp(8))
+                    addView(
+                        MultiLayoutIcon(this@MainActivity, layout.id),
+                        lp(MATCH, dp(76), 0f, 0)
+                    )
+                    addView(
+                        label(layout.label, 12f, TEXT).apply { gravity = Gravity.CENTER },
+                        lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(6) }
+                    )
+                    setOnClickListener {
+                        closeChooser()
+                        showMultiScreen(initialChannelId, layout)
+                    }
+                }.tvFocus(12)
+                row.addView(card, lp(0, dp(124), 1f, 0).apply { rightMargin = dp(8) })
+            }
+            grid.addView(row, lp(MATCH, WRAP, 0f, 0).apply { bottomMargin = dp(12) })
+        }
+        overlay.addView(grid, lp(MATCH, WRAP, 0f, 0))
+        frame.addView(overlay, FrameLayout.LayoutParams(MATCH, MATCH))
+        onBack = { closeChooser() }
+        keyHandler = null
+    }
+
+    private fun showMultiScreen(
+        initialChannelId: String? = null,
+        layout: MultiLayout? = null
+    ) {
+        if (layout == null) {
+            showMultiScreenLayoutChooser(initialChannelId)
+            return
+        }
+        val currentLayout = layout
         val a = api ?: return
         if (multiPlayers != null) return
-        val channels = cacheLive.orEmpty()
+        val channels = cacheLive.orEmpty().let { list ->
+            if (initialChannelId == null) list else list.sortedBy { if (it.id == initialChannelId) 0 else 1 }
+        }
         if (channels.isEmpty()) {
             toast("Chaînes indisponibles : ouvre d’abord la TV en direct")
             return
@@ -4081,20 +4233,19 @@ class MainActivity : AppCompatActivity() {
         saveProgress()
         player?.pause()
 
-        val firstIndex = channels.indexOfFirst { it.id == initialChannelId }.coerceAtLeast(0)
-        val secondIndex = if (channels.size > 1) (firstIndex + 1) % channels.size else 0
-        val currentChannels = arrayOf(channels[firstIndex], channels[secondIndex])
+        val currentChannels = arrayOfNulls<XItem>(currentLayout.slots)
         val audioAttrs = AudioAttributes.Builder()
             .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
             .build()
-        val players = List(2) {
+        val players = List(currentLayout.slots) {
             ExoPlayer.Builder(this@MainActivity)
                 .setAudioAttributes(audioAttrs, false)
                 .build()
         }
         multiPlayers = players
-        players[0].volume = 1f
-        players[1].volume = 0f
+        players.forEachIndexed { index, player ->
+            player.volume = if (index == 0) 1f else 0f
+        }
         var closed = false
 
         fun closeMulti() {
@@ -4111,12 +4262,21 @@ class MainActivity : AppCompatActivity() {
             if (resume) player?.play()
         }
 
-        val channelButtons = arrayOfNulls<TextView>(2)
-        val soundButtons = arrayOfNulls<TextView>(2)
+        val channelButtons = arrayOfNulls<TextView>(currentLayout.slots)
+        val soundButtons = arrayOfNulls<TextView>(currentLayout.slots)
+        var renderLayout: (() -> Unit)? = null
 
         fun selectChannel(side: Int, item: XItem) {
+            val enableAudio = currentChannels.indices.none { index ->
+                currentChannels[index] != null && players[index].volume > 0f
+            }
             currentChannels[side] = item
-            channelButtons[side]?.text = item.name
+            if (enableAudio) {
+                players.forEachIndexed { index, player ->
+                    player.volume = if (index == side) 1f else 0f
+                }
+            }
+            renderLayout?.invoke()
             val p = players[side]
             p.setMediaItem(MediaItem.fromUri(streamUrl(a, item.id)))
             p.prepare()
@@ -4136,15 +4296,16 @@ class MainActivity : AppCompatActivity() {
         }
 
         fun updateSoundButtons() {
-            for (side in 0..1) {
+            for (side in players.indices) {
                 soundButtons[side]?.text = if (players[side].volume > 0f) "SON" else "MUET"
             }
         }
 
         fun toggleAudio(side: Int) {
             val enable = players[side].volume <= 0f
-            players[side].volume = if (enable) 1f else 0f
-            if (enable) players[1 - side].volume = 0f
+            players.forEachIndexed { index, player ->
+                player.volume = if (index == side && enable) 1f else 0f
+            }
             updateSoundButtons()
         }
 
@@ -4163,70 +4324,147 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        val columns = LinearLayout(this@MainActivity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
+        val layoutRoot = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.VERTICAL
         }
-        for (side in 0..1) {
-            val pv = PlayerView(this@MainActivity).apply {
-                player = players[side]
-                useController = true
-                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                setBackgroundColor(Color.BLACK)
-                setControllerShowTimeoutMs(3000)
-            }
-            val channelBtn = TextView(this@MainActivity).apply {
-                text = currentChannels[side].name
-                textSize = ts(14f)
-                setTextColor(Color.WHITE)
-                background = round(Color.parseColor("#99181C26"), 10)
-                setPadding(dp(10), dp(8), dp(10), dp(8))
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-                setOnClickListener { pickChannel(side) }
-            }.tvFocus(10)
-            channelButtons[side] = channelBtn
-            val soundBtn = TextView(this@MainActivity).apply {
-                text = if (players[side].volume > 0f) "SON" else "MUET"
-                textSize = ts(12f)
-                setTextColor(Color.WHITE)
-                background = round(Color.parseColor("#99181C26"), 10)
-                setPadding(dp(10), dp(8), dp(10), dp(8))
-                setOnClickListener { toggleAudio(side) }
-            }.tvFocus(10)
-            soundButtons[side] = soundBtn
-            val controls = LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                addView(channelBtn, lp(0, WRAP, 1f, 0))
-                addView(soundBtn, lp(WRAP, WRAP, 0f, 0).apply { leftMargin = dp(8) })
-            }
-            val column = LinearLayout(this@MainActivity).apply {
+
+        fun createCell(side: Int): LinearLayout {
+            val item = currentChannels[side]
+            val cell = LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(pv, lp(MATCH, 0, 1f, 0))
-                addView(controls, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(8) })
-            }
-            columns.addView(
-                column,
-                lp(0, MATCH, 1f, 0).apply {
-                    if (side == 0) rightMargin = dp(4) else leftMargin = dp(4)
+                setBackgroundColor(Color.BLACK)
+                if (side == 0) {
+                    background = round(Color.BLACK, 3).apply {
+                        setStroke(dp(2), Color.parseColor("#FF7A1A"))
+                    }
                 }
+            }
+            channelButtons[side] = null
+            soundButtons[side] = null
+            if (item == null) {
+                val plus = TextView(this@MainActivity).apply {
+                    text = "+"
+                    textSize = ts(34f)
+                    setTextColor(Color.BLACK)
+                    gravity = Gravity.CENTER
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(Color.WHITE)
+                    }
+                }.tvFocus(18)
+                plus.setOnClickListener { pickChannel(side) }
+                val frame = FrameLayout(this@MainActivity).apply {
+                    addView(
+                        plus,
+                        FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER)
+                    )
+                }
+                cell.addView(frame, lp(MATCH, 0, 1f, 0))
+                cell.addView(
+                    label("Ajouter une chaîne", 12f, GRAY).apply {
+                        gravity = Gravity.CENTER
+                    },
+                    lp(MATCH, WRAP, 0f, 0).apply { bottomMargin = dp(8) }
+                )
+            } else {
+                val pv = PlayerView(this@MainActivity).apply {
+                    player = players[side]
+                    useController = true
+                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    setBackgroundColor(Color.BLACK)
+                    setControllerShowTimeoutMs(3000)
+                }
+                cell.addView(pv, lp(MATCH, 0, 1f, 0))
+                val channelBtn = TextView(this@MainActivity).apply {
+                    text = item.name
+                    textSize = ts(14f)
+                    setTextColor(Color.WHITE)
+                    background = round(Color.parseColor("#99181C26"), 10)
+                    setPadding(dp(10), dp(8), dp(10), dp(8))
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    setOnClickListener { pickChannel(side) }
+                }.tvFocus(10)
+                channelButtons[side] = channelBtn
+                val soundBtn = TextView(this@MainActivity).apply {
+                    text = if (players[side].volume > 0f) "SON" else "MUET"
+                    textSize = ts(12f)
+                    setTextColor(Color.WHITE)
+                    background = round(Color.parseColor("#99181C26"), 10)
+                    setPadding(dp(10), dp(8), dp(10), dp(8))
+                    setOnClickListener { toggleAudio(side) }
+                }.tvFocus(10)
+                soundButtons[side] = soundBtn
+                val controls = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    addView(channelBtn, lp(0, WRAP, 1f, 0))
+                    addView(soundBtn, lp(WRAP, WRAP, 0f, 0).apply { leftMargin = dp(8) })
+                }
+                cell.addView(controls, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(4) })
+            }
+            return cell
+        }
+
+        fun addRow(cells: List<Pair<Int, Float>>, rowWeight: Float) {
+            val row = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            cells.forEach { (side, weight) ->
+                row.addView(
+                    createCell(side),
+                    lp(0, MATCH, weight, 0).apply { rightMargin = dp(4) }
+                )
+            }
+            layoutRoot.addView(
+                row,
+                lp(MATCH, 0, rowWeight, 0).apply { bottomMargin = dp(4) }
             )
         }
-        for (side in 0..1) {
-            val item = currentChannels[side]
-            players[side].setMediaItem(MediaItem.fromUri(streamUrl(a, item.id)))
-            players[side].prepare()
-            players[side].play()
+
+        renderLayout = {
+            layoutRoot.removeAllViews()
+            when (currentLayout.id) {
+                "grid4" -> {
+                    addRow(listOf(0 to 1f, 1 to 1f), 1f)
+                    addRow(listOf(2 to 1f, 3 to 1f), 1f)
+                }
+                "hero4" -> {
+                    addRow(listOf(0 to 1f), 2f)
+                    addRow(listOf(1 to 1f, 2 to 1f, 3 to 1f), 1f)
+                }
+                "hero3" -> {
+                    addRow(listOf(0 to 1f), 2f)
+                    addRow(listOf(1 to 1f, 2 to 1f), 1f)
+                }
+                "bottom3" -> {
+                    addRow(listOf(0 to 1f, 1 to 1f), 1f)
+                    addRow(listOf(2 to 1f), 2f)
+                }
+                "columns2" -> addRow(listOf(0 to 1f, 1 to 1f), 1f)
+                "rows2" -> {
+                    addRow(listOf(0 to 1f), 1f)
+                    addRow(listOf(1 to 1f), 1f)
+                }
+            }
+            updateSoundButtons()
         }
-        updateSoundButtons()
+        renderLayout?.invoke()
+
+        currentChannels.forEachIndexed { side, item ->
+            if (item != null) {
+                players[side].setMediaItem(MediaItem.fromUri(streamUrl(a, item.id)))
+                players[side].prepare()
+                players[side].play()
+            }
+        }
 
         val content = LinearLayout(this@MainActivity).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(BG)
             addView(topBar, lp(MATCH, WRAP, 0f, 0))
             addView(
-                columns,
+                layoutRoot,
                 lp(MATCH, 0, 1f, 0).apply { setMargins(dp(8), dp(8), dp(8), dp(8)) }
             )
         }
