@@ -432,6 +432,21 @@ class MainActivity : AppCompatActivity() {
                         c.drawLine(15.5f, y, 20f, y, p)
                     }
                 }
+                "list" -> {
+                    for (y in floatArrayOf(6f, 12f, 18f)) {
+                        stroke(1.9f)
+                        c.drawLine(9f, y, 20f, y, p)
+                        fill()
+                        c.drawCircle(5f, y, 1.2f, p)
+                    }
+                }
+                "grid" -> {
+                    stroke(1.9f)
+                    rf.set(4f, 4f, 20f, 20f)
+                    c.drawRoundRect(rf, 2f, 2f, p)
+                    c.drawLine(12f, 4f, 12f, 20f, p)
+                    c.drawLine(4f, 12f, 20f, 12f, p)
+                }
                 "user" -> {
                     stroke(1.9f)
                     c.drawCircle(12f, 8f, 4f, p)
@@ -3109,6 +3124,13 @@ class MainActivity : AppCompatActivity() {
         var bgUrl: String? = null
         var liveId: String? = null
         var liveIndex = -1
+        var fullscreenTitle: TextView? = null
+        var fullscreenEpgNow: TextView? = null
+        var fullscreenEpgNext: TextView? = null
+        var liveOverlayHideJob: Job? = null
+        var liveOverlaySyncJob: Job? = null
+        var liveOverlayLocked = false
+        var liveOverlayVisible = false
 
         // ----- Fond flou (affiche en cours) -----
         val bgImg = ImageView(this).apply {
@@ -3291,6 +3313,13 @@ class MainActivity : AppCompatActivity() {
         }
 
         fun showEpg(programs: List<XProgram>) {
+            val nowTitle = programs.firstOrNull { it.nowPlaying }?.title
+                ?: "Aucun programme trouvé"
+            val nextTitle = programs.firstOrNull {
+                it.start * 1000 > System.currentTimeMillis()
+            }?.title ?: "Aucun programme trouvé"
+            fullscreenEpgNow?.text = "Maintenant: $nowTitle"
+            fullscreenEpgNext?.text = "Suivant: $nextTitle"
             epgList.removeAllViews()
             if (programs.isEmpty()) {
                 epgList.addView(
@@ -3758,6 +3787,319 @@ class MainActivity : AppCompatActivity() {
             addView(content, FrameLayout.LayoutParams(MATCH, MATCH))
         }
 
+        val liveFullscreenControls = FrameLayout(this@MainActivity).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(
+                    Color.parseColor("#B3000000"),
+                    Color.parseColor("#55000000"),
+                    Color.parseColor("#B3000000")
+                )
+            )
+            visibility = View.GONE
+            alpha = 0f
+        }
+        val liveFullscreenBack = circleIcon("back", 8)
+        val liveFullscreenTitleView = TextView(this@MainActivity).apply {
+            textSize = ts(17f)
+            setTextColor(Color.WHITE)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setShadowLayer(4f, 0f, 2f, Color.BLACK)
+        }
+        fullscreenTitle = liveFullscreenTitleView
+        val liveFullscreenCast = icon("cast", 9)
+        val liveFullscreenLock = icon("lock", 9)
+        val liveFullscreenGear = circleIcon("gear", 8)
+        val liveFullscreenTopBar = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(10), dp(14), dp(6))
+            addView(liveFullscreenBack, lp(dp(40), dp(40), 0f, 0))
+            addView(
+                liveFullscreenTitleView,
+                lp(0, WRAP, 1f, 0).apply { leftMargin = dp(14) }
+            )
+            addView(liveFullscreenCast, lp(dp(46), dp(46), 0f, 0))
+            addView(
+                liveFullscreenLock,
+                lp(dp(46), dp(46), 0f, 0).apply {
+                    leftMargin = dp(10)
+                    rightMargin = dp(10)
+                }
+            )
+            addView(liveFullscreenGear, lp(dp(40), dp(40), 0f, 0))
+        }
+
+        val liveBrightSlider = VSlider(this@MainActivity).apply {
+            value = currentBrightness()
+        }
+        val liveBrightBox = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            addView(icon("sun"), lp(dp(28), dp(28), 0f, 0))
+            addView(
+                liveBrightSlider,
+                lp(dp(44), dp(140), 0f, 0).apply { topMargin = dp(10) }
+            )
+        }
+
+        val liveAudio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val liveMaxVol = liveAudio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val liveVolumeSlider = VSlider(this@MainActivity).apply {
+            value = liveAudio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / liveMaxVol
+        }
+        var liveMuted = false
+        val liveMuteBtn = TextView(this@MainActivity).apply {
+            text = "✕"
+            textSize = ts(16f)
+            setTextColor(Color.WHITE)
+            setPadding(dp(8), dp(2), dp(8), dp(2))
+            contentDescription = "Couper le son"
+        }
+        val liveVolumeHeader = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(icon("speaker"), lp(dp(28), dp(28), 0f, 0))
+            addView(liveMuteBtn, lp(WRAP, WRAP, 0f, 0))
+        }
+        val liveVolumeBox = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            addView(liveVolumeHeader, lp(WRAP, WRAP, 0f, 0))
+            addView(
+                liveVolumeSlider,
+                lp(dp(44), dp(140), 0f, 0).apply { topMargin = dp(10) }
+            )
+        }
+
+        val liveFullscreenPrev = icon("prev", 2)
+        val liveFullscreenPlayPause = icon("pause", 8)
+        val liveFullscreenNext = icon("next", 2)
+        val liveFullscreenCenter = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            addView(liveFullscreenPrev, lp(dp(54), dp(54), 0f, 0))
+            addView(
+                liveFullscreenPlayPause,
+                lp(dp(64), dp(64), 0f, 0).apply {
+                    leftMargin = dp(40)
+                    rightMargin = dp(40)
+                }
+            )
+            addView(liveFullscreenNext, lp(dp(54), dp(54), 0f, 0))
+        }
+
+        val liveFullscreenEpgNowView = label(
+            "Maintenant: Aucun programme trouvé",
+            14f,
+            Color.WHITE
+        )
+        val liveFullscreenEpgNextView = label(
+            "Suivant: Aucun programme trouvé",
+            14f,
+            Color.WHITE
+        )
+        fullscreenEpgNow = liveFullscreenEpgNowView
+        fullscreenEpgNext = liveFullscreenEpgNextView
+        val liveFullscreenProgress = ProgressBar(
+            this@MainActivity,
+            null,
+            android.R.attr.progressBarStyleHorizontal
+        ).apply {
+            max = 1000
+            progress = 0
+            progressTintList = ColorStateList.valueOf(Color.WHITE)
+            progressBackgroundTintList =
+                ColorStateList.valueOf(Color.parseColor("#88FFFFFF"))
+        }
+        val liveFullscreenEpgBox = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(4), dp(16), 0)
+            addView(liveFullscreenEpgNowView, lp(MATCH, WRAP, 0f, 0))
+            addView(
+                liveFullscreenEpgNextView,
+                lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(2) }
+            )
+            addView(
+                liveFullscreenProgress,
+                lp(MATCH, dp(6), 0f, 0).apply { topMargin = dp(8) }
+            )
+        }
+
+        fun liveFullscreenBottomButton(iconKind: String, text: String): LinearLayout =
+            LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                addView(icon(iconKind), lp(dp(26), dp(26), 0f, 0))
+                addView(
+                    label(text, 16f, Color.WHITE),
+                    lp(WRAP, WRAP, 0f, 0).apply { leftMargin = dp(10) }
+                )
+            }.tvFocus(10)
+        val liveFullscreenListBtn = liveFullscreenBottomButton("list", "List of Chains")
+        val liveFullscreenAspectBtn = liveFullscreenBottomButton("aspect", "Aspect Ratio")
+        val liveFullscreenMultiBtn = liveFullscreenBottomButton("grid", "Multi écran")
+        val liveFullscreenBottomButtons = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(2), dp(12), dp(10))
+            addView(
+                liveFullscreenListBtn,
+                lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(24) }
+            )
+            addView(
+                liveFullscreenAspectBtn,
+                lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(24) }
+            )
+            addView(liveFullscreenMultiBtn, lp(WRAP, WRAP, 0f, 0))
+        }
+        val liveFullscreenBottomArea = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(liveFullscreenEpgBox, lp(MATCH, WRAP, 0f, 0))
+            addView(liveFullscreenBottomButtons, lp(MATCH, WRAP, 0f, 0))
+        }
+
+        liveFullscreenControls.apply {
+            addView(
+                liveFullscreenTopBar,
+                FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP)
+            )
+            addView(
+                liveBrightBox,
+                FrameLayout.LayoutParams(
+                    WRAP,
+                    WRAP,
+                    Gravity.START or Gravity.CENTER_VERTICAL
+                ).apply { setMargins(dp(20), 0, 0, dp(10)) }
+            )
+            addView(
+                liveVolumeBox,
+                FrameLayout.LayoutParams(
+                    WRAP,
+                    WRAP,
+                    Gravity.END or Gravity.CENTER_VERTICAL
+                ).apply { setMargins(0, 0, dp(20), dp(10)) }
+            )
+            addView(
+                liveFullscreenCenter,
+                FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER)
+            )
+            addView(
+                liveFullscreenBottomArea,
+                FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM)
+            )
+        }
+        val liveFullscreenOverlay = FrameLayout(this@MainActivity).apply {
+            visibility = View.GONE
+            isClickable = true
+            addView(
+                liveFullscreenControls,
+                FrameLayout.LayoutParams(MATCH, MATCH)
+            )
+        }
+        playerBox?.addView(
+            liveFullscreenOverlay,
+            FrameLayout.LayoutParams(MATCH, MATCH)
+        )
+        val liveUnlockBtn = circleIcon("unlock", 8).apply {
+            visibility = View.GONE
+        }
+        playerBox?.addView(
+            liveUnlockBtn,
+            FrameLayout.LayoutParams(
+                dp(48),
+                dp(48),
+                Gravity.START or Gravity.CENTER_VERTICAL
+            ).apply { setMargins(dp(24), 0, 0, 0) }
+        )
+
+        fun updateLiveFullscreenTitle() {
+            val index = all.indexOfFirst { it.id == liveId }
+            val item = if (index >= 0) all[index] else shown.getOrNull(liveIndex)
+            val name = item?.name.orEmpty()
+            fullscreenTitle?.text = if (index >= 0) "${index + 1} - $name" else name
+        }
+
+        fun hideLiveFullscreenControls() {
+            liveOverlayHideJob?.cancel()
+            liveOverlayVisible = false
+            liveFullscreenControls.animate().cancel()
+            liveFullscreenControls.animate()
+                .alpha(0f)
+                .setDuration(200)
+                .withEndAction {
+                    if (!liveOverlayVisible) liveFullscreenControls.visibility = View.GONE
+                }
+                .start()
+        }
+
+        fun resetLiveFullscreenHideTimer() {
+            liveOverlayHideJob?.cancel()
+            if (!liveOverlayVisible || liveOverlayLocked || !fullscreen) return
+            liveOverlayHideJob = scope.launch {
+                delay(3000)
+                if (liveOverlayVisible && !liveOverlayLocked && fullscreen) {
+                    hideLiveFullscreenControls()
+                }
+            }
+        }
+
+        fun showLiveFullscreenControls() {
+            if (liveOverlayLocked || !fullscreen) return
+            liveOverlayVisible = true
+            updateLiveFullscreenTitle()
+            liveFullscreenControls.animate().cancel()
+            liveFullscreenControls.visibility = View.VISIBLE
+            liveFullscreenControls.alpha = 0f
+            liveFullscreenControls.animate().alpha(1f).setDuration(200).start()
+            resetLiveFullscreenHideTimer()
+        }
+
+        fun toggleLiveFullscreenControls() {
+            if (liveOverlayLocked) {
+                liveUnlockBtn.visibility = View.VISIBLE
+            } else if (liveOverlayVisible) {
+                hideLiveFullscreenControls()
+            } else {
+                showLiveFullscreenControls()
+            }
+        }
+
+        fun hideLiveFullscreenOverlay() {
+            liveOverlayHideJob?.cancel()
+            liveOverlaySyncJob?.cancel()
+            liveOverlaySyncJob = null
+            liveOverlayVisible = false
+            liveOverlayLocked = false
+            liveFullscreenControls.animate().cancel()
+            liveFullscreenControls.visibility = View.GONE
+            liveFullscreenControls.alpha = 1f
+            liveFullscreenOverlay.visibility = View.GONE
+            liveUnlockBtn.visibility = View.GONE
+        }
+
+        fun startLiveFullscreenSync() {
+            liveOverlaySyncJob?.cancel()
+            liveOverlaySyncJob = scope.launch {
+                while (fullscreen) {
+                    val p = this@MainActivity.player ?: return@launch
+                    val duration = p.duration
+                    liveFullscreenProgress.progress = if (
+                        duration > 0 && duration < Long.MAX_VALUE
+                    ) {
+                        ((p.currentPosition * 1000) / duration).toInt().coerceIn(0, 1000)
+                    } else {
+                        0
+                    }
+                    liveFullscreenPlayPause.kind = if (p.playWhenReady) "pause" else "play"
+                    updateLiveFullscreenTitle()
+                    delay(500)
+                }
+            }
+        }
+
         fun hideLiveAspectImmediately() {
             liveAspectBtn.animate().cancel()
             liveAspectBtn.visibility = View.GONE
@@ -3788,12 +4130,22 @@ class MainActivity : AppCompatActivity() {
             itemsView.visibility = if (on) View.GONE else View.VISIBLE
             epgPanel?.visibility = if (on) View.GONE else View.VISIBLE
             fsButton.text = if (on) "✕" else "⛶"
-            fsButton.visibility = View.VISIBLE
-            channelListBtn.visibility = if (on) View.VISIBLE else View.GONE
             if (on) {
-                livePv?.showController()
-                showLiveAspect()
+                livePv?.setControllerAutoShow(false)
+                livePv?.hideController()
+                fsButton.visibility = View.GONE
+                channelListBtn.visibility = View.GONE
+                hideLiveAspectImmediately()
+                liveTrackBtn?.visibility = View.GONE
+                liveFullscreenOverlay.visibility = View.VISIBLE
+                showLiveFullscreenControls()
+                startLiveFullscreenSync()
             } else {
+                hideLiveFullscreenOverlay()
+                livePv?.setControllerAutoShow(true)
+                livePv?.showController()
+                fsButton.visibility = View.VISIBLE
+                channelListBtn.visibility = View.GONE
                 hideLiveAspectImmediately()
                 liveTrackBtn?.visibility = View.VISIBLE
             }
@@ -3826,6 +4178,8 @@ class MainActivity : AppCompatActivity() {
             play(a.liveUrl(ch.id), null)
             loadEpg(ch)
             itemsView.setSelection(n)
+            updateLiveFullscreenTitle()
+            resetLiveFullscreenHideTimer()
             toast(ch.name)
         }
 
@@ -3902,6 +4256,7 @@ class MainActivity : AppCompatActivity() {
         livePv?.post { wireLiveControllerButtons() }
 
         fun closePlayer() {
+            hideLiveFullscreenOverlay()
             syncJob?.cancel()
             hideJob?.cancel()
             pillJob?.cancel()
@@ -4878,18 +5233,94 @@ class MainActivity : AppCompatActivity() {
             toast(liveModes[liveModeIndex].second)
             livePv?.showController()
         }
+        liveFullscreenBack.setOnClickListener { setFullscreen(false) }
+        liveFullscreenCast.setOnClickListener {
+            resetLiveFullscreenHideTimer()
+            openCast()
+        }
+        liveFullscreenLock.setOnClickListener {
+            liveOverlayLocked = true
+            hideLiveFullscreenControls()
+            liveUnlockBtn.visibility = View.VISIBLE
+        }
+        liveUnlockBtn.setOnClickListener {
+            liveOverlayLocked = false
+            liveUnlockBtn.visibility = View.GONE
+            showLiveFullscreenControls()
+        }
+        liveFullscreenGear.setOnClickListener {
+            resetLiveFullscreenHideTimer()
+            TrackPicker.show(this@MainActivity, this@MainActivity.player)
+        }
+        liveFullscreenPrev.setOnClickListener {
+            zap(-1)
+            resetLiveFullscreenHideTimer()
+        }
+        liveFullscreenNext.setOnClickListener {
+            zap(1)
+            resetLiveFullscreenHideTimer()
+        }
+        liveFullscreenPlayPause.setOnClickListener {
+            val p = this@MainActivity.player ?: return@setOnClickListener
+            if (p.playWhenReady) p.pause() else p.play()
+            liveFullscreenPlayPause.kind = if (p.playWhenReady) "pause" else "play"
+            resetLiveFullscreenHideTimer()
+        }
+        liveFullscreenListBtn.setOnClickListener {
+            showChannelList()
+            resetLiveFullscreenHideTimer()
+        }
+        liveFullscreenAspectBtn.setOnClickListener {
+            liveModeIndex = (liveModeIndex + 1) % liveModes.size
+            livePv?.resizeMode = liveModes[liveModeIndex].first
+            toast(liveModes[liveModeIndex].second)
+            resetLiveFullscreenHideTimer()
+        }
+        liveFullscreenMultiBtn.setOnClickListener {
+            toast("Multi écran non disponible")
+            resetLiveFullscreenHideTimer()
+        }
+        liveMuteBtn.setOnClickListener {
+            liveMuted = !liveMuted
+            val volume = if (liveMuted) 0 else liveMaxVol / 2
+            liveAudio.setStreamVolume(AudioManager.STREAM_MUSIC, volume, 0)
+            liveVolumeSlider.value = if (liveMuted) 0f else 0.5f
+            resetLiveFullscreenHideTimer()
+        }
+        liveBrightSlider.onChange = { v ->
+            val w = window.attributes
+            w.screenBrightness = v.coerceIn(0.02f, 1f)
+            window.attributes = w
+            resetLiveFullscreenHideTimer()
+        }
+        liveVolumeSlider.onChange = { v ->
+            liveAudio.setStreamVolume(
+                AudioManager.STREAM_MUSIC,
+                (v * liveMaxVol + 0.5f).toInt().coerceIn(0, liveMaxVol),
+                0
+            )
+            liveMuted = v <= 0f
+            resetLiveFullscreenHideTimer()
+        }
+        liveFullscreenOverlay.setOnTouchListener { _, event ->
+            if (event.action == MotionEvent.ACTION_UP) {
+                toggleLiveFullscreenControls()
+            }
+            true
+        }
         livePv?.setControllerVisibilityListener(
-            PlayerView.ControllerVisibilityListener { visibility ->
-                val controllerVisible = visibility == View.VISIBLE
+            PlayerView.ControllerVisibilityListener { _ ->
                 if (fullscreen) {
-                    if (controllerVisible) showLiveAspect() else hideLiveAspectAnimated()
+                    fsButton.visibility = View.GONE
+                    channelListBtn.visibility = View.GONE
+                    hideLiveAspectImmediately()
+                    liveTrackBtn?.visibility = View.GONE
                 } else {
                     hideLiveAspectImmediately()
+                    fsButton.visibility = View.VISIBLE
+                    channelListBtn.visibility = View.GONE
+                    liveTrackBtn?.visibility = View.VISIBLE
                 }
-                val show = controllerVisible || !fullscreen
-                fsButton.visibility = if (show) View.VISIBLE else View.GONE
-                channelListBtn.visibility = if (fullscreen && show) View.VISIBLE else View.GONE
-                liveTrackBtn?.visibility = if (show) View.VISIBLE else View.GONE
             }
         )
         search.doAfterTextChanged { refresh() }
@@ -4938,6 +5369,8 @@ class MainActivity : AppCompatActivity() {
                         addRecent("live:${item.id}")
                         play(a.liveUrl(item.id), null)
                         loadEpg(item)
+                        updateLiveFullscreenTitle()
+                        resetLiveFullscreenHideTimer()
                     }
                 } else {
                     openDetail(item)
