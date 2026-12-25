@@ -65,9 +65,10 @@ object InternetEpg {
         val wanted = names.map { tokens(it) }.filter { it.isNotEmpty() }.toSet()
         if (wanted.isEmpty()) return emptyList()
         val conn = URL(EPG_URL).openConnection() as HttpURLConnection
-        conn.connectTimeout = 15000
-        conn.readTimeout = 60000
+        conn.connectTimeout = 10000
+        conn.readTimeout = 20000
         val idToTokens = mutableMapOf<String, Set<String>>()
+        val validChannels = mutableMapOf<String, Boolean>()
         val result = mutableMapOf<Set<String>, MutableList<XProgram>>()
         val now = System.currentTimeMillis() / 1000
         val pastLimit = now - 7L * 24 * 3600
@@ -86,7 +87,10 @@ object InternetEpg {
                         "channel" -> channelId = parser.getAttributeValue(null, "id")
                         "display-name" -> {
                             val id = channelId
-                            if (id != null) idToTokens[id] = tokens(parser.nextText())
+                            if (id != null) {
+                                idToTokens[id] = tokens(parser.nextText())
+                                validChannels.remove(id)
+                            }
                         }
                         "programme" -> {
                             progChannel = parser.getAttributeValue(null, "channel")
@@ -101,10 +105,20 @@ object InternetEpg {
                     XmlPullParser.END_TAG -> when (parser.name) {
                         "channel" -> channelId = null
                         "programme" -> {
-                            val t = progChannel?.let { idToTokens[it] }
+                            val channel = progChannel
+                            val t = channel?.let { idToTokens[it] }
                             val title = progTitle
+                            val validChannel = channel?.let { id ->
+                                validChannels.getOrPut(id) {
+                                    idToTokens[id]?.let { epgTokens ->
+                                        wanted.any { wantedTokens ->
+                                            matches(wantedTokens, epgTokens)
+                                        }
+                                    } == true
+                                }
+                            } == true
                             if (t != null && title != null && progStart > 0 &&
-                                progStop >= pastLimit && wanted.any { matches(it, t) }
+                                progStop >= pastLimit && validChannel
                             ) {
                                 result.getOrPut(t) { mutableListOf() }.add(
                                     XProgram(
