@@ -3564,44 +3564,62 @@ class MainActivity : AppCompatActivity() {
                 )
                 addView(list, lp(MATCH, 0, 1f, 0))
             }
-            val columnWidth = minOf(
-                dp(160),
-                (resources.displayMetrics.widthPixels * 0.42f).toInt()
-            )
-            val panelHeight = minOf(
-                dp(240),
-                (resources.displayMetrics.heightPixels * 0.55f).toInt()
-            )
-            val panelWidth = columnWidth * 2 + dp(24)
-            val panel = LinearLayout(this).apply {
+            val panelWidth = (resources.displayMetrics.widthPixels * 0.5f).toInt()
+            val rows = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                setPadding(dp(10), dp(8), dp(10), dp(8))
                 addView(
                     menuColumn("CATÉGORIES", categoryList),
-                    lp(columnWidth, MATCH, 0f, 0)
+                    lp(0, MATCH, 1f, 0)
                 )
                 addView(
                     menuColumn("CHAÎNES", channelList),
-                    lp(columnWidth, MATCH, 0f, 0).apply { leftMargin = dp(4) }
+                    lp(0, MATCH, 1f, 0).apply { leftMargin = dp(4) }
                 )
+            }
+            val closeBtn = TextView(this).apply {
+                text = "✕"
+                textSize = ts(20f)
+                setTextColor(Color.WHITE)
+                setPadding(dp(12), dp(6), dp(12), dp(6))
+                contentDescription = "Fermer"
+                setOnClickListener { dialog?.dismiss() }
+            }.tvFocus(8)
+            val panel = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                addView(
+                    LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        addView(
+                            label("Liste des chaînes", 20f, Color.WHITE).apply {
+                                typeface = Typeface.DEFAULT_BOLD
+                            },
+                            lp(0, WRAP, 1f, 0)
+                        )
+                        addView(closeBtn, lp(WRAP, WRAP, 0f, 0))
+                    },
+                    lp(MATCH, WRAP, 0f, 0).apply { bottomMargin = dp(8) }
+                )
+                addView(rows, lp(MATCH, 0, 1f, 0))
             }
             val panelBox = FrameLayout(this).apply {
-                addView(panel, FrameLayout.LayoutParams(panelWidth, panelHeight))
+                addView(panel, FrameLayout.LayoutParams(MATCH, MATCH))
+                layoutParams = FrameLayout.LayoutParams(panelWidth, MATCH)
             }
             val d = AlertDialog.Builder(this)
-                .setCustomTitle(
-                    label("Liste des chaînes", 20f, Color.WHITE).apply {
-                        typeface = Typeface.DEFAULT_BOLD
-                        setPadding(dp(16), dp(12), dp(16), dp(4))
-                    }
-                )
                 .setView(panelBox)
-                .setNegativeButton("Fermer", null)
                 .create()
             dialog = d
+            d.setCancelable(true)
+            d.setCanceledOnTouchOutside(true)
             d.show()
             styleDialog(d, white = true)
-            d.window?.setGravity(Gravity.START or Gravity.CENTER_VERTICAL)
+            d.window?.setLayout(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            d.window?.setGravity(Gravity.START or Gravity.TOP)
         }
 
         fun showChannelNumberDialog() {
