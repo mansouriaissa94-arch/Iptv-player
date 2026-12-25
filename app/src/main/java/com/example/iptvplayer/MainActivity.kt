@@ -3547,8 +3547,8 @@ class MainActivity : AppCompatActivity() {
                     val item = channelAdapter.channels.getOrNull(position) ?: return@setOnItemClickListener
                     val allIndex = all.indexOfFirst { it.id == item.id }
                     if (allIndex >= 0) {
-                        dialog?.dismiss()
                         goToChannelNumber(allIndex + 1)
+                        channelAdapter.notifyDataSetChanged()
                     }
                 }
             }
