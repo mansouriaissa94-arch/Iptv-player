@@ -2153,6 +2153,14 @@ class MainActivity : AppCompatActivity() {
         showSection(p.first)
     }
 
+    private fun styleDialog(dialog: AlertDialog) {
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        dialog.window?.decorView?.apply {
+            background = round(Color.parseColor("#B3303038"), 20)
+            clipToOutline = true
+        }
+    }
+
     private fun showMainMenu(mode: String) {
         var dialog: AlertDialog? = null
         val items = listOf(
@@ -2227,6 +2235,7 @@ class MainActivity : AppCompatActivity() {
             .create()
         dialog = d
         d.show()
+        styleDialog(d)
     }
 
     private fun showGlobalSearch(onDone: () -> Unit) {
@@ -2706,6 +2715,7 @@ class MainActivity : AppCompatActivity() {
         d.setCancelable(true)
         d.setCanceledOnTouchOutside(true)
         d.show()
+        styleDialog(d)
     }
 
     private fun reminderKey(channel: String, title: String): Int = "$channel|$title".hashCode()
