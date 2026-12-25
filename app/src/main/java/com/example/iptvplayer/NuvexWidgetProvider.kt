@@ -23,6 +23,14 @@ class NuvexWidgetProvider : AppWidgetProvider() {
 
     private fun buildViews(context: Context): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_nuvex)
+        views.setTextViewText(
+            R.id.widget_title,
+            AppLocalization.text(context, "Nuvex — Favoris TV")
+        )
+        views.setTextViewText(
+            R.id.widget_open,
+            AppLocalization.text(context, "Ouvrir Nuvex")
+        )
         val prefix = Profiles.favPrefix(Profiles.current(context))
         val favs = context.getSharedPreferences("fav", Context.MODE_PRIVATE)
             .getStringSet("set", null) ?: emptySet()

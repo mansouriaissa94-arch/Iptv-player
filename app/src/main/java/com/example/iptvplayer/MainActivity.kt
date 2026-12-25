@@ -302,7 +302,16 @@ class MainActivity : AppCompatActivity() {
             setMargins(dp(margin), dp(margin), dp(margin), dp(margin))
         }
 
+    private fun tr(value: String): String = AppLocalization.text(this, value)
+
     private fun label(text: String, size: Float, color: Int = TEXT) =
+        TextView(this).apply {
+            this.text = tr(text)
+            textSize = ts(size)
+            setTextColor(color)
+        }
+
+    private fun rawLabel(text: String, size: Float, color: Int = TEXT) =
         TextView(this).apply {
             this.text = text
             textSize = ts(size)
@@ -316,19 +325,20 @@ class MainActivity : AppCompatActivity() {
         }
 
     private fun gradientTitle(text: String, size: Float) = TextView(this).apply {
-        this.text = text
+        val localized = tr(text)
+        this.text = localized
         textSize = ts(size)
         setTextColor(TEXT)
         typeface = Typeface.DEFAULT_BOLD
         letterSpacing = 0.12f
         setPadding((textSize * 0.12f).toInt(), 0, 0, 0)
-        val w = paint.measureText(text)
+        val w = paint.measureText(localized)
         paint.shader = LinearGradient(0f, 0f, w, 0f, CYAN, ACCENT, Shader.TileMode.CLAMP)
     }
 
     private fun field(hint: String, value: String = "", password: Boolean = false) =
         EditText(this).apply {
-            this.hint = hint
+            this.hint = tr(hint)
             setText(value)
             setTextColor(TEXT)
             setHintTextColor(GRAY)
@@ -343,7 +353,7 @@ class MainActivity : AppCompatActivity() {
         }.tvFocus(10)
 
     private fun button(text: String, color: Int = 0) = Button(this).apply {
-        this.text = text
+        this.text = tr(text)
         setTextColor(Color.WHITE)
         background = if (color == 0) gradientBg(10) else round(color, 10)
         isAllCaps = false
@@ -728,13 +738,15 @@ class MainActivity : AppCompatActivity() {
     private fun railButton(kind: String, selected: Boolean, onClick: () -> Unit): View {
         val ic = icon(kind, 10)
         ic.tint = if (selected) Color.WHITE else TEXT_SECONDARY
-        ic.contentDescription = when (kind) {
-            "tv" -> "TV en direct"
-            "clapper" -> "Films"
-            "reel" -> "Séries"
-            "search" -> "Recherche globale"
-            else -> "Menu"
-        }
+        ic.contentDescription = tr(
+            when (kind) {
+                "tv" -> "TV en direct"
+                "clapper" -> "Films"
+                "reel" -> "Séries"
+                "search" -> "Recherche globale"
+                else -> "Menu"
+            }
+        )
         ic.background = if (selected) {
             GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
@@ -770,11 +782,11 @@ class MainActivity : AppCompatActivity() {
         val logo = ImageView(this).apply {
             setImageResource(R.drawable.nuvex_icon)
             scaleType = ImageView.ScaleType.FIT_CENTER
-            contentDescription = "Nuvex"
+            contentDescription = tr("Nuvex")
         }
         rail.addView(logo, lp(dp(42), dp(42), 0f, 0).apply { bottomMargin = dp(4) })
         val brand = TextView(this).apply {
-            text = "NUVEX"
+            text = tr("NUVEX")
             textSize = ts(9f)
             setTextColor(TEXT_SECONDARY)
             gravity = Gravity.CENTER
@@ -903,7 +915,7 @@ class MainActivity : AppCompatActivity() {
             ellipsize = TextUtils.TruncateAt.END
         }
         val t = TextView(this).apply {
-            text = title
+            text = tr(title)
             textSize = ts(14f)
             setTextColor(TEXT)
             typeface = Typeface.DEFAULT_BOLD
@@ -1141,7 +1153,7 @@ class MainActivity : AppCompatActivity() {
     private fun resumeText(key: String): String {
         val pos = resumePos(key)
         if (pos < 10000) return ""
-        return "▶ Reprise à ${fmt(pos)}"
+        return tr("▶ Reprise à ${fmt(pos)}")
     }
 
     private fun saveProgress() {
@@ -1318,6 +1330,7 @@ class MainActivity : AppCompatActivity() {
     // ---------- Cycle de vie ----------
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        AppLocalization.applySavedLanguage(this)
         super.onCreate(savedInstanceState)
         setupEdgeToEdge()
         loadUiMode()
@@ -1462,7 +1475,7 @@ class MainActivity : AppCompatActivity() {
 
         // Choix de l'appareil : mobile (tactile) ou TV (télécommande)
         fun modeChip(text: String, value: String, selected: Boolean) = TextView(this).apply {
-            this.text = text
+            this.text = tr(text)
             textSize = ts(14f)
             setTextColor(if (selected) Color.WHITE else TEXT)
             gravity = Gravity.CENTER
@@ -1646,7 +1659,7 @@ class MainActivity : AppCompatActivity() {
         backBtn.tvFocus(20)
         backBtn.setOnClickListener { onBack?.invoke() }
         val title = TextView(this).apply {
-            text = "Comptes"
+            text = tr("Comptes")
             textSize = ts(22f)
             setTextColor(TEXT)
             typeface = Typeface.DEFAULT_BOLD
@@ -1690,7 +1703,7 @@ class MainActivity : AppCompatActivity() {
             }
             val subT = TextView(this).apply {
                 text = if (acc.type == "local") {
-                    "Playlist M3U locale" + (if (acc.epgPath.isNotEmpty()) " + guide EPG" else "")
+                    tr("Playlist M3U locale" + (if (acc.epgPath.isNotEmpty()) " + guide EPG" else ""))
                 } else {
                     "${acc.user} @ ${acc.server}"
                 }
@@ -1705,7 +1718,7 @@ class MainActivity : AppCompatActivity() {
                 addView(subT)
             }
             val removeBtn = TextView(this).apply {
-                text = "✕"
+                text = tr("✕")
                 textSize = ts(18f)
                 setTextColor(GRAY)
                 setPadding(dp(12), dp(6), dp(12), dp(6))
@@ -1763,15 +1776,15 @@ class MainActivity : AppCompatActivity() {
 
     private fun pinDialog(title: String, expectedPin: String, onValid: () -> Unit) {
         val input = EditText(this).apply {
-            hint = "PIN"
+            hint = tr("PIN")
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
             setPadding(dp(20), dp(12), dp(20), dp(12))
         }
         val d = AlertDialog.Builder(this)
-            .setTitle(title)
+            .setTitle(tr(title))
             .setView(input)
-            .setPositiveButton("Valider", null)
-            .setNegativeButton("Annuler", null)
+            .setPositiveButton(tr("Valider"), null)
+            .setNegativeButton(tr("Annuler"), null)
             .create()
         d.setOnShowListener {
             d.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
@@ -1788,18 +1801,18 @@ class MainActivity : AppCompatActivity() {
 
     private fun profileEditorDialog(existing: Profile?, onSaved: () -> Unit) {
         val nameInput = EditText(this).apply {
-            hint = "Nom du profil"
+            hint = tr("Nom du profil")
             setText(existing?.name ?: "")
             setPadding(dp(20), dp(12), dp(20), dp(12))
         }
         val pinInput = EditText(this).apply {
-            hint = "PIN parental (requis en mode enfant)"
+            hint = tr("PIN parental (requis en mode enfant)")
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
             setText(existing?.pin ?: "")
             setPadding(dp(20), dp(12), dp(20), dp(12))
         }
         val kidsCheck = CheckBox(this).apply {
-            text = "Mode enfant : TV en direct et favoris uniquement"
+            text = tr("Mode enfant : TV en direct et favoris uniquement")
             textSize = ts(14f)
             setTextColor(TEXT)
             buttonTintList = ColorStateList.valueOf(if (darkMode) CYAN else TEXT)
@@ -1813,10 +1826,10 @@ class MainActivity : AppCompatActivity() {
             addView(kidsCheck, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(12) })
         }
         val d = AlertDialog.Builder(this)
-            .setTitle(if (existing == null) "Nouveau profil" else "Modifier le profil")
+            .setTitle(tr(if (existing == null) "Nouveau profil" else "Modifier le profil"))
             .setView(box)
-            .setPositiveButton("Enregistrer", null)
-            .setNegativeButton("Annuler", null)
+            .setPositiveButton(tr("Enregistrer"), null)
+            .setNegativeButton(tr("Annuler"), null)
             .create()
         d.setOnShowListener {
             d.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
@@ -1851,9 +1864,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun confirmRemoveProfile(p: Profile, onDone: () -> Unit) {
         AlertDialog.Builder(this)
-            .setTitle("Supprimer le profil ${p.name} ?")
-            .setMessage("Ses favoris seront supprimés.")
-            .setPositiveButton("Supprimer") { _, _ ->
+            .setTitle(tr("Supprimer le profil ${p.name} ?"))
+            .setMessage(tr("Ses favoris seront supprimés."))
+            .setPositiveButton(tr("Supprimer")) { _, _ ->
                 Profiles.save(this, Profiles.all(this).filter { it.id != p.id })
                 val prefix = "${p.id}|"
                 val prefs = getSharedPreferences("fav", Context.MODE_PRIVATE)
@@ -1868,7 +1881,7 @@ class MainActivity : AppCompatActivity() {
                 toast("Profil supprimé")
                 showProfiles(onDone)
             }
-            .setNegativeButton("Annuler", null)
+            .setNegativeButton(tr("Annuler"), null)
             .show()
     }
 
@@ -1881,7 +1894,7 @@ class MainActivity : AppCompatActivity() {
         backBtn.tvFocus(20)
         backBtn.setOnClickListener { onBack?.invoke() }
         val title = TextView(this).apply {
-            text = "Profils"
+            text = tr("Profils")
             textSize = ts(22f)
             setTextColor(TEXT)
             typeface = Typeface.DEFAULT_BOLD
@@ -1902,11 +1915,11 @@ class MainActivity : AppCompatActivity() {
                 Profiles.setCurrent(this@MainActivity, p.id)
                 kidsUnlocked = false
                 NuvexWidgetProvider.updateAll(this@MainActivity)
-                toast("Profil : ${p.name}")
+                toast("Profil : ${Profiles.displayName(this@MainActivity, p)}")
                 onDone()
             }
             if (p.pin.isNotEmpty() && !p.kids) {
-                pinDialog("PIN du profil ${p.name}", p.pin) { doSwitch() }
+                pinDialog("PIN du profil ${Profiles.displayName(this@MainActivity, p)}", p.pin) { doSwitch() }
             } else {
                 doSwitch()
             }
@@ -1916,18 +1929,20 @@ class MainActivity : AppCompatActivity() {
             val isCurrent = p.id == current.id
             val isDefault = p.id == Profiles.DEFAULT_ID
             val nameT = TextView(this).apply {
-                text = p.name + (if (p.kids) " 🧒" else "")
+                text = Profiles.displayName(this@MainActivity, p) + (if (p.kids) " 🧒" else "")
                 textSize = ts(16f)
                 setTextColor(TEXT)
                 typeface = Typeface.DEFAULT_BOLD
             }
             val subT = TextView(this).apply {
-                text = when {
-                    isCurrent -> "✓ Profil actif"
-                    p.kids -> "Enfant : TV en direct et favoris uniquement"
-                    p.pin.isNotEmpty() -> "Protégé par PIN"
-                    else -> "Sans restriction"
-                }
+                text = tr(
+                    when {
+                        isCurrent -> "✓ Profil actif"
+                        p.kids -> "Enfant : TV en direct et favoris uniquement"
+                        p.pin.isNotEmpty() -> "Protégé par PIN"
+                        else -> "Sans restriction"
+                    }
+                )
                 textSize = ts(12f)
                 setTextColor(if (isCurrent) CYAN else GRAY)
                 maxLines = 1
@@ -1939,14 +1954,14 @@ class MainActivity : AppCompatActivity() {
                 addView(subT)
             }
             val editBtn = TextView(this).apply {
-                text = "✎"
+                text = tr("✎")
                 textSize = ts(18f)
                 setTextColor(GRAY)
                 setPadding(dp(12), dp(6), dp(12), dp(6))
                 setOnClickListener { profileEditorDialog(p) { showProfiles(onDone) } }
             }.tvFocus(10)
             val removeBtn = TextView(this).apply {
-                text = "✕"
+                text = tr("✕")
                 textSize = ts(18f)
                 setTextColor(GRAY)
                 setPadding(dp(12), dp(6), dp(12), dp(6))
@@ -1996,7 +2011,7 @@ class MainActivity : AppCompatActivity() {
         toast("Connexion...")
         scope.launch {
             try {
-                val a = XtreamApi(server, user, pass)
+                val a = XtreamApi(server, user, pass, context = this@MainActivity)
                 val ok = withContext(Dispatchers.IO) { a.login() }
                 if (ok) {
                     getSharedPreferences("xtream", Context.MODE_PRIVATE).edit()
@@ -2056,7 +2071,8 @@ class MainActivity : AppCompatActivity() {
             try {
                 val a = LocalM3uApi(
                     m3u,
-                    acc.epgPath.takeIf { it.isNotEmpty() }?.let { File(it) }
+                    acc.epgPath.takeIf { it.isNotEmpty() }?.let { File(it) },
+                    context = this@MainActivity
                 )
                 val ok = withContext(Dispatchers.IO) { a.login() }
                 if (ok) {
@@ -2198,14 +2214,19 @@ class MainActivity : AppCompatActivity() {
         val created = if (acc.type == "local") {
             val f = File(acc.path)
             if (!f.isFile) throw Exception("Playlist introuvable")
-            LocalM3uApi(f, acc.epgPath.takeIf { it.isNotEmpty() }?.let { File(it) })
+            LocalM3uApi(
+                f,
+                acc.epgPath.takeIf { it.isNotEmpty() }?.let { File(it) },
+                context = this@MainActivity
+            )
         } else {
             XtreamApi(
                 acc.server,
                 acc.user,
                 acc.pass,
                 connectTimeoutMs = 5_000,
-                readTimeoutMs = 10_000
+                readTimeoutMs = 10_000,
+                context = this@MainActivity
             )
         }
         return globalApis.putIfAbsent(acc.key, created) ?: created
@@ -2411,6 +2432,7 @@ class MainActivity : AppCompatActivity() {
             title: String,
             subtitle: String,
             danger: Boolean = false,
+            rawSubtitle: Boolean = false,
             action: () -> Unit
         ) {
             val dangerText = if (darkMode) Color.parseColor("#FF7A90") else Color.parseColor("#C62828")
@@ -2436,8 +2458,13 @@ class MainActivity : AppCompatActivity() {
                     lp(MATCH, WRAP, 0f, 0)
                 )
                 if (subtitle.isNotEmpty()) {
+                    val subtitleView = if (rawSubtitle) {
+                        rawLabel(subtitle, 13f, GRAY)
+                    } else {
+                        label(subtitle, 13f, GRAY)
+                    }
                     addView(
-                        label(subtitle, 13f, GRAY).apply {
+                        subtitleView.apply {
                             maxLines = 1
                             ellipsize = TextUtils.TruncateAt.END
                         },
@@ -2446,7 +2473,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             val arrow = TextView(this).apply {
-                text = "›"
+                text = tr("›")
                 textSize = ts(24f)
                 setTextColor(if (danger) dangerText else GRAY)
                 gravity = Gravity.CENTER
@@ -2478,7 +2505,7 @@ class MainActivity : AppCompatActivity() {
             val logo = ImageView(this@MainActivity).apply {
                 setImageResource(R.drawable.nuvex_icon)
                 scaleType = ImageView.ScaleType.FIT_CENTER
-                contentDescription = "Nuvex"
+                contentDescription = tr("Nuvex")
             }
             addView(logo, lp(dp(52), dp(52), 0f, 0))
             val titles = LinearLayout(this@MainActivity).apply {
@@ -2495,7 +2522,7 @@ class MainActivity : AppCompatActivity() {
             addView(titles, lp(0, WRAP, 1f, 0).apply { leftMargin = dp(14) })
             addView(
                 circleIcon("back", 8).apply {
-                    contentDescription = "Fermer le menu"
+                    contentDescription = tr("Fermer le menu")
                     setOnClickListener { closeMenu() }
                 }.tvFocus(18),
                 lp(dp(40), dp(40), 0f, 0).apply { leftMargin = dp(12) }
@@ -2513,7 +2540,10 @@ class MainActivity : AppCompatActivity() {
         addRow("gear", "Réglages", "Thème et affichage") {
             showSettingsDialog()
         }
-        addRow("tv", "Choix du lecteur", defaultPlayerName()) {
+        addRow("list", "Langue", currentLanguageName()) {
+            showLanguageDialog()
+        }
+        addRow("tv", "Choix du lecteur", defaultPlayerName(), rawSubtitle = true) {
             showPlayerChoicePage()
         }
         addRow("list", "Format de flux", "MPEG-TS (.ts) / HLS (.m3u8)") {
@@ -2555,13 +2585,34 @@ class MainActivity : AppCompatActivity() {
         keyHandler = null
     }
 
+    private fun currentLanguageName(): String = when (AppLocalization.language(this)) {
+        "en" -> "English"
+        "ar" -> "العربية"
+        else -> "Français"
+    }
+
+    private fun showLanguageDialog() {
+        val languages = listOf("Français" to "fr", "English" to "en", "العربية" to "ar")
+        AlertDialog.Builder(this)
+            .setTitle(tr("Langue"))
+            .setItems(languages.map { it.first }.toTypedArray()) { _, which ->
+                val language = languages[which].second
+                if (language != AppLocalization.language(this)) {
+                    AppLocalization.setLanguage(this, language)
+                    NuvexWidgetProvider.updateAll(this)
+                    recreate()
+                }
+            }
+            .show()
+    }
+
     private fun showGlobalSearch(onDone: () -> Unit) {
         stopPlayback()
         val backBtn = circleIcon("back", 8)
         backBtn.tvFocus(20)
         backBtn.setOnClickListener { onBack?.invoke() }
         val title = TextView(this).apply {
-            text = "Recherche globale"
+            text = tr("Recherche globale")
             textSize = ts(22f)
             setTextColor(TEXT)
             typeface = Typeface.DEFAULT_BOLD
@@ -2613,7 +2664,7 @@ class MainActivity : AppCompatActivity() {
                     ellipsize = TextUtils.TruncateAt.END
                 }
                 val subT = TextView(this@MainActivity).apply {
-                    text = "${hit.label} • ${hit.account.name.ifEmpty { hit.account.user }}"
+                    text = "${tr(hit.label)} • ${hit.account.name.ifEmpty { hit.account.user }}"
                     textSize = ts(12f)
                     setTextColor(GRAY)
                     maxLines = 1
@@ -2815,7 +2866,7 @@ class MainActivity : AppCompatActivity() {
         getSharedPreferences("settings", Context.MODE_PRIVATE)
             .getString("externalPlayerName", null)
             ?.takeIf { it.isNotBlank() }
-            ?: "Aucun lecteur choisi"
+            ?: tr("Aucun lecteur choisi")
 
     private fun defaultPlayerName(): String {
         val prefs = getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -2924,7 +2975,7 @@ class MainActivity : AppCompatActivity() {
         renderFormats?.invoke()
 
         val backBtn = circleIcon("back", 8).apply {
-            contentDescription = "Fermer le format de flux"
+            contentDescription = tr("Fermer le format de flux")
             setOnClickListener { onBack?.invoke() }
         }.tvFocus(20)
         val header = LinearLayout(this@MainActivity).apply {
@@ -3001,7 +3052,7 @@ class MainActivity : AppCompatActivity() {
                 val texts = LinearLayout(this@MainActivity).apply {
                     orientation = LinearLayout.VERTICAL
                     addView(
-                        label(title, 17f, TEXT).apply {
+                        rawLabel(title, 17f, TEXT).apply {
                             typeface = Typeface.DEFAULT_BOLD
                             maxLines = 1
                             ellipsize = TextUtils.TruncateAt.END
@@ -3009,7 +3060,7 @@ class MainActivity : AppCompatActivity() {
                         lp(MATCH, WRAP, 0f, 0)
                     )
                     addView(
-                        label(subtitle, 13f, GRAY).apply {
+                        rawLabel(subtitle, 13f, GRAY).apply {
                             maxLines = 1
                             ellipsize = TextUtils.TruncateAt.END
                         },
@@ -3034,7 +3085,7 @@ class MainActivity : AppCompatActivity() {
             addSection("LECTEUR PAR DÉFAUT")
             addPlayerRow(
                 defaultPlayerName(),
-                "Choisi pour toutes les lectures",
+                tr("Choisi pour toutes les lectures"),
                 true,
                 "tv"
             ) {
@@ -3043,7 +3094,7 @@ class MainActivity : AppCompatActivity() {
             addSection("LECTEURS DISPONIBLES", 12)
             addPlayerRow(
                 "ExoPlayer (Nuvex)",
-                "Lecteur intégré",
+                tr("Lecteur intégré"),
                 !prefs.getBoolean("externalPlayer", false),
                 "tv"
             ) {
@@ -3058,7 +3109,7 @@ class MainActivity : AppCompatActivity() {
             installedPlayerApps().forEach { (pkg, name) ->
                 val selected = prefs.getBoolean("externalPlayer", false) &&
                     prefs.getString("externalPlayerPackage", null) == pkg
-                addPlayerRow(name, "Application externe", selected, "tv") {
+                addPlayerRow(name, tr("Application externe"), selected, "tv") {
                     prefs.edit()
                         .putBoolean("externalPlayer", true)
                         .putString("externalPlayerPackage", pkg)
@@ -3071,8 +3122,8 @@ class MainActivity : AppCompatActivity() {
             }
             addSection("AJOUTER", 12)
             addPlayerRow(
-                "Ajouter un lecteur",
-                "Rechercher une application vidéo sur le Play Store",
+                tr("Ajouter un lecteur"),
+                tr("Rechercher une application vidéo sur le Play Store"),
                 false,
                 "more"
             ) {
@@ -3082,7 +3133,7 @@ class MainActivity : AppCompatActivity() {
         renderPlayers?.invoke()
 
         val backBtn = circleIcon("back", 8).apply {
-            contentDescription = "Fermer le choix du lecteur"
+            contentDescription = tr("Fermer le choix du lecteur")
             setOnClickListener { onBack?.invoke() }
         }.tvFocus(20)
         val header = LinearLayout(this@MainActivity).apply {
@@ -3134,7 +3185,7 @@ class MainActivity : AppCompatActivity() {
         values.forEachIndexed { i, v ->
             val selected = v == current
             val b = TextView(this).apply {
-                text = names[i]
+                text = tr(names[i])
                 tag = names[i]
                 textSize = ts(13f)
                 setTextColor(if (selected) Color.WHITE else TEXT_SECONDARY)
@@ -3202,7 +3253,7 @@ class MainActivity : AppCompatActivity() {
             )
         }
         fun settingChip(text: String, selected: Boolean, onClick: () -> Unit) = TextView(this).apply {
-            this.text = text
+            this.text = tr(text)
             tag = text
             textSize = ts(13f)
             setTextColor(if (selected) Color.WHITE else TEXT_SECONDARY)
@@ -3211,9 +3262,30 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(16), dp(8), dp(16), dp(8))
             setOnClickListener {
                 onClick()
-                (parent as? LinearLayout)?.let { refreshChips(it, text.toString()) }
+                (parent as? LinearLayout)?.let { refreshChips(it, tag?.toString().orEmpty()) }
             }
         }.tvFocus(18)
+
+        val languageRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        languageRow.addView(
+            label("Langue", 13f, GRAY),
+            lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(10) }
+        )
+        listOf("Français" to "fr", "English" to "en", "العربية" to "ar").forEach { (name, value) ->
+            languageRow.addView(
+                settingChip(name, AppLocalization.language(this@MainActivity) == value) {
+                    if (value != AppLocalization.language(this@MainActivity)) {
+                        AppLocalization.setLanguage(this@MainActivity, value)
+                        NuvexWidgetProvider.updateAll(this@MainActivity)
+                        recreate()
+                    }
+                },
+                lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(6) }
+            )
+        }
 
         val displayPref = getSharedPreferences("ui", Context.MODE_PRIVATE)
             .getString("display", "grid") ?: "grid"
@@ -3347,7 +3419,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val dataCheck = CheckBox(this).apply {
-            text = "Économiser les données (réseau mobile)"
+            text = tr("Économiser les données (réseau mobile)")
             textSize = ts(14f)
             setTextColor(TEXT)
             buttonTintList = ColorStateList.valueOf(if (darkMode) CYAN else TEXT)
@@ -3400,6 +3472,10 @@ class MainActivity : AppCompatActivity() {
                 card(HorizontalScrollView(this@MainActivity).apply { addView(accentRow) }),
                 lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(8) }
             )
+            addView(
+                card(HorizontalScrollView(this@MainActivity).apply { addView(languageRow) }),
+                lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(16) }
+            )
             addView(card(displayRow), lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(16) })
             addView(card(thumbRow), lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(12) })
             addView(card(densityRow), lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(12) })
@@ -3446,7 +3522,7 @@ class MainActivity : AppCompatActivity() {
         }
         render?.invoke()
         val backBtn = circleIcon("back", 8).apply {
-            contentDescription = "Fermer les réglages"
+            contentDescription = tr("Fermer les réglages")
             setOnClickListener { onBack?.invoke() }
         }.tvFocus(20)
         val header = LinearLayout(this@MainActivity).apply {
@@ -3505,7 +3581,7 @@ class MainActivity : AppCompatActivity() {
             toast("Cette emission a déjà commencé")
             return
         }
-        val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(startEpoch * 1000))
+        val time = SimpleDateFormat("HH:mm", AppLocalization.locale(this)).format(Date(startEpoch * 1000))
         val code = reminderKey(channel, title)
         val am = getSystemService(Context.ALARM_SERVICE) as AlarmManager
         am.setAndAllowWhileIdle(
@@ -3673,7 +3749,7 @@ class MainActivity : AppCompatActivity() {
                         }
                         addView(badge, lp(dp(38), dp(38), 0f, 0))
                         addView(
-                            label(name, 15f, TEXT).apply {
+                            rawLabel(name, 15f, TEXT).apply {
                                 maxLines = 1
                                 ellipsize = TextUtils.TruncateAt.END
                             },
@@ -3706,43 +3782,43 @@ class MainActivity : AppCompatActivity() {
         }
 
         val backBtn = whiteCircleIcon("back", 8).apply {
-            contentDescription = "Fermer le rattrapage"
+            contentDescription = tr("Fermer le rattrapage")
             setOnClickListener { showSection("live") }
         }.tvFocus(20)
         val logo = ImageView(this@MainActivity).apply {
             setImageResource(R.drawable.nuvex_icon)
             scaleType = ImageView.ScaleType.FIT_CENTER
-            contentDescription = "Nuvex"
+            contentDescription = tr("Nuvex")
         }
         val titleT = label("RATTRAPER", 20f, TEXT).apply {
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
         }
         val searchBtn = whiteCircleIcon("search", 8).apply {
-            contentDescription = "Rechercher une catégorie"
+            contentDescription = tr("Rechercher une catégorie")
             setOnClickListener {
                 val input = EditText(this@MainActivity).apply {
-                    hint = "Nom de la catégorie"
+                    hint = tr("Nom de la catégorie")
                     setPadding(dp(16), dp(12), dp(16), dp(12))
                 }
                 val d = AlertDialog.Builder(this@MainActivity)
-                    .setTitle("Rechercher")
+                    .setTitle(tr("Rechercher"))
                     .setView(input)
-                    .setPositiveButton("Filtrer") { _, _ ->
+                    .setPositiveButton(tr("Filtrer")) { _, _ ->
                         renderCards(input.text.toString().trim())
                     }
-                    .setNegativeButton("Annuler", null)
+                    .setNegativeButton(tr("Annuler"), null)
                     .create()
                 d.show()
                 styleDialog(d)
             }
         }.tvFocus(18)
         val moreBtn = whiteCircleIcon("more", 8).apply {
-            contentDescription = "Options du rattrapage"
+            contentDescription = tr("Options du rattrapage")
             setOnClickListener {
                 AlertDialog.Builder(this@MainActivity)
-                    .setTitle("Rattrapage")
-                    .setItems(arrayOf("Actualiser", "Fermer")) { _, which ->
+                    .setTitle(tr("Rattrapage"))
+                    .setItems(arrayOf(tr("Actualiser"), tr("Fermer"))) { _, which ->
                         if (which == 0) showCatchupCategories() else showSection("live")
                     }
                     .show()
@@ -3812,12 +3888,12 @@ class MainActivity : AppCompatActivity() {
             val categoryCards = mutableListOf<Triple<String, String, Int>>()
             groups.forEach { (id, channels) ->
                 if (id.isEmpty()) {
-                    categoryCards.add(Triple("__uncategorized__", "Sans catégorie", channels.size))
+                    categoryCards.add(Triple("__uncategorized__", tr("Sans catégorie"), channels.size))
                 } else {
                     categoryCards.add(Triple(id, names[id] ?: id, channels.size))
                 }
             }
-            cards = listOf(Triple(CAT_ALL, "Tout", items.size)) +
+            cards = listOf(Triple(CAT_ALL, tr("Tout"), items.size)) +
                 categoryCards.sortedBy { it.second.lowercase(Locale.ROOT) }
             renderCards()
             try {
@@ -3844,14 +3920,14 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { leaveGuide() }
         }.tvFocus(20)
         val titleT = TextView(this).apply {
-            text = if (catchupOnly) "Rattrapage" else "Guide TV"
+            text = tr(if (catchupOnly) "Rattrapage" else "Guide TV")
             textSize = ts(20f)
             setTextColor(TEXT)
             typeface = Typeface.DEFAULT_BOLD
         }
         val listCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val channelBtn = TextView(this).apply {
-            text = channelName ?: "Choisir une chaîne"
+            text = channelName ?: tr("Choisir une chaîne")
             textSize = ts(14f)
             setTextColor(CYAN)
             gravity = Gravity.CENTER
@@ -3878,9 +3954,9 @@ class MainActivity : AppCompatActivity() {
                 )
                 return
             }
-            val dayFormat = SimpleDateFormat("EEEE d MMMM", Locale.FRENCH)
+            val dayFormat = SimpleDateFormat("EEEE d MMMM", AppLocalization.locale(this))
             val keyFormat = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT)
-            val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
+            val timeFormat = SimpleDateFormat("HH:mm", AppLocalization.locale(this))
             val todayKey = keyFormat.format(Date())
             val tomorrowKey = keyFormat.format(Date(System.currentTimeMillis() + 86400000L))
             var lastDay = ""
@@ -3913,7 +3989,7 @@ class MainActivity : AppCompatActivity() {
                     ellipsize = TextUtils.TruncateAt.END
                 }
                 val timeT = TextView(this).apply {
-                    text = "${timeFormat.format(Date(startMs))} - ${timeFormat.format(Date(p.stop * 1000))}"
+                    text = tr("${timeFormat.format(Date(startMs))} - ${timeFormat.format(Date(p.stop * 1000))}")
                     textSize = ts(12f)
                     setTextColor(GRAY)
                 }
@@ -4001,7 +4077,7 @@ class MainActivity : AppCompatActivity() {
 
         fun pickDialog(list: List<XItem>) {
             AlertDialog.Builder(this)
-                .setTitle("Chaîne")
+                .setTitle(tr("Chaîne"))
                 .setItems(list.map { it.name }.toTypedArray()) { _, which ->
                     selectedChannelId = list[which].id
                     load(list[which].name)
@@ -4047,7 +4123,7 @@ class MainActivity : AppCompatActivity() {
         onBack = { leaveGuide() }
         channelBtn.setOnClickListener { pickChannel() }
         if (catchupOnly && channelId == null) {
-            channelBtn.text = "Choisir une chaîne"
+            channelBtn.text = tr("Choisir une chaîne")
             listCol.addView(
                 label("Choisissez d’abord une chaîne", 13f, GRAY),
                 lp(MATCH, WRAP, 0f, 0)
@@ -4125,7 +4201,7 @@ class MainActivity : AppCompatActivity() {
 
         fun pickChannel(side: Int) {
             val d = AlertDialog.Builder(this@MainActivity)
-                .setTitle("Chaîne ${side + 1}")
+                .setTitle(tr("Chaîne ${side + 1}"))
                 .setItems(channels.map { it.name }.toTypedArray()) { dialog, which ->
                     selectChannel(side, channels[which])
                     dialog.dismiss()
@@ -4137,7 +4213,7 @@ class MainActivity : AppCompatActivity() {
 
         fun updateSoundButtons() {
             for (side in 0..1) {
-                soundButtons[side]?.text = if (players[side].volume > 0f) "SON" else "MUET"
+                soundButtons[side]?.text = tr(if (players[side].volume > 0f) "SON" else "MUET")
             }
         }
 
@@ -4149,7 +4225,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val backBtn = circleIcon("back", 8).apply {
-            contentDescription = "Fermer le multi-écrans"
+            contentDescription = tr("Fermer le multi-écrans")
             setOnClickListener { closeMulti() }
         }.tvFocus(20)
         val topBar = LinearLayout(this@MainActivity).apply {
@@ -4187,7 +4263,7 @@ class MainActivity : AppCompatActivity() {
             }.tvFocus(10)
             channelButtons[side] = channelBtn
             val soundBtn = TextView(this@MainActivity).apply {
-                text = if (players[side].volume > 0f) "SON" else "MUET"
+                text = tr(if (players[side].volume > 0f) "SON" else "MUET")
                 textSize = ts(12f)
                 setTextColor(Color.WHITE)
                 background = round(Color.parseColor("#99181C26"), 10)
@@ -4257,7 +4333,7 @@ class MainActivity : AppCompatActivity() {
         val live = mode == "live"
 
         var entries: List<Pair<String, String>> =
-            listOf(CAT_FAV to "⭐ Favoris", CAT_RECENT to "🕒 Récents", CAT_ALL to "Tout")
+            listOf(CAT_FAV to tr("⭐ Favoris"), CAT_RECENT to tr("🕒 Récents"), CAT_ALL to tr("Tout"))
         var selected = 2
         var all: List<XItem> = emptyList()
         var shown: List<XItem> = emptyList()
@@ -4309,14 +4385,14 @@ class MainActivity : AppCompatActivity() {
             pendingSectionQuery = null
         }
         val numBtn = TextView(this).apply {
-            text = "#"
+            text = tr("#")
             textSize = ts(20f)
             setTextColor(Color.WHITE)
             background = round(Color.parseColor("#99000000"), 8)
             setPadding(dp(12), dp(6), dp(12), dp(6))
         }.tvFocus(8)
         val guideBtn = TextView(this).apply {
-            text = "📅"
+            text = tr("📅")
             textSize = ts(20f)
             setTextColor(Color.WHITE)
             background = round(Color.parseColor("#99000000"), 8)
@@ -4364,19 +4440,19 @@ class MainActivity : AppCompatActivity() {
         }
 
         val fsButton = TextView(this).apply {
-            text = "⛶"
+            text = tr("⛶")
             textSize = ts(22f)
             setTextColor(Color.WHITE)
             background = round(Color.parseColor("#99000000"), 8)
             setPadding(dp(12), dp(6), dp(12), dp(6))
         }.tvFocus(8)
         val channelListBtn = TextView(this).apply {
-            text = "☰"
+            text = tr("☰")
             textSize = ts(20f)
             setTextColor(Color.WHITE)
             background = round(Color.parseColor("#99000000"), 8)
             setPadding(dp(12), dp(6), dp(12), dp(6))
-            contentDescription = "Liste des chaînes"
+            contentDescription = tr("Liste des chaînes")
             visibility = View.GONE
         }.tvFocus(8)
         var liveModeIndex = 0
@@ -4389,11 +4465,11 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(8), dp(12), dp(8))
-            contentDescription = "Aspect Ratio"
+            contentDescription = tr("Format d’affichage")
             visibility = View.GONE
             addView(icon("aspect"), lp(dp(26), dp(26), 0f, 0))
             addView(
-                label("Aspect Ratio", 16f, Color.WHITE),
+                label("Format d’affichage", 16f, Color.WHITE),
                 lp(WRAP, WRAP, 0f, 0).apply { leftMargin = dp(10) }
             )
         }.tvFocus(10)
@@ -4458,17 +4534,17 @@ class MainActivity : AppCompatActivity() {
 
         fun hhmm(epoch: Long): String {
             if (epoch <= 0) return ""
-            return SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(epoch * 1000))
+            return SimpleDateFormat("HH:mm", AppLocalization.locale(this)).format(Date(epoch * 1000))
         }
 
         fun showEpg(programs: List<XProgram>) {
             val nowTitle = programs.firstOrNull { it.nowPlaying }?.title
-                ?: "Aucun programme trouvé"
+                ?: tr("Aucun programme trouvé")
             val nextTitle = programs.firstOrNull {
                 it.start * 1000 > System.currentTimeMillis()
-            }?.title ?: "Aucun programme trouvé"
-            fullscreenEpgNow?.text = "Maintenant: $nowTitle"
-            fullscreenEpgNext?.text = "Suivant: $nextTitle"
+            }?.title ?: tr("Aucun programme trouvé")
+            fullscreenEpgNow?.text = tr("Maintenant: $nowTitle")
+            fullscreenEpgNext?.text = tr("Suivant: $nextTitle")
             epgList.removeAllViews()
             val visiblePrograms = programs.filter {
                 it.stop >= System.currentTimeMillis() / 1000 - 3600
@@ -4490,7 +4566,7 @@ class MainActivity : AppCompatActivity() {
                     ellipsize = TextUtils.TruncateAt.END
                 }
                 val timeT = TextView(this).apply {
-                    text = "${hhmm(p.start)} - ${hhmm(p.stop)}"
+                    text = tr("${hhmm(p.start)} - ${hhmm(p.stop)}")
                     textSize = ts(12f)
                     setTextColor(GRAY)
                 }
@@ -4669,7 +4745,7 @@ class MainActivity : AppCompatActivity() {
             loadEpg(item)
             itemsView.setSelection(pos)
             fullscreenTitle?.text = "$n - ${item.name}"
-            toast(item.name)
+            toast(item.name, false)
         }
 
         fun showChannelList() {
@@ -4792,11 +4868,11 @@ class MainActivity : AppCompatActivity() {
                 )
             }
             val closeBtn = TextView(this).apply {
-                text = "✕"
+                text = tr("✕")
                 textSize = ts(20f)
                 setTextColor(Color.WHITE)
                 setPadding(dp(12), dp(6), dp(12), dp(6))
-                contentDescription = "Fermer"
+                contentDescription = tr("Fermer")
                 setOnClickListener { dialog?.dismiss() }
             }.tvFocus(8)
             val panel = LinearLayout(this).apply {
@@ -4839,17 +4915,17 @@ class MainActivity : AppCompatActivity() {
 
         fun showChannelNumberDialog() {
             val input = EditText(this).apply {
-                hint = "Numéro de chaîne"
+                hint = tr("Numéro de chaîne")
                 inputType = InputType.TYPE_CLASS_NUMBER
                 setPadding(dp(16), dp(10), dp(16), dp(10))
             }
             AlertDialog.Builder(this)
-                .setTitle("Aller à la chaîne")
+                .setTitle(tr("Aller à la chaîne"))
                 .setView(input)
-                .setPositiveButton("OK") { _, _ ->
+                .setPositiveButton(tr("OK")) { _, _ ->
                     goToChannelNumber(input.text.toString().toIntOrNull() ?: 0)
                 }
-                .setNegativeButton("Annuler", null)
+                .setNegativeButton(tr("Annuler"), null)
                 .show()
         }
 
@@ -5005,11 +5081,11 @@ class MainActivity : AppCompatActivity() {
         }
         var liveMuted = false
         val liveMuteBtn = TextView(this@MainActivity).apply {
-            text = "✕"
+            text = tr("✕")
             textSize = ts(16f)
             setTextColor(Color.WHITE)
             setPadding(dp(8), dp(2), dp(8), dp(2))
-            contentDescription = "Couper le son"
+            contentDescription = tr("Couper le son")
         }
         val liveVolumeHeader = LinearLayout(this@MainActivity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -5092,8 +5168,8 @@ class MainActivity : AppCompatActivity() {
                     lp(WRAP, WRAP, 0f, 0).apply { leftMargin = dp(10) }
                 )
             }.tvFocus(10)
-        val liveFullscreenListBtn = liveFullscreenBottomButton("list", "List of Chains")
-        val liveFullscreenAspectBtn = liveFullscreenBottomButton("aspect", "Aspect Ratio")
+        val liveFullscreenListBtn = liveFullscreenBottomButton("list", "Liste des chaînes")
+        val liveFullscreenAspectBtn = liveFullscreenBottomButton("aspect", "Format d’affichage")
         val liveFullscreenMultiBtn = liveFullscreenBottomButton("grid", "Multi écran")
         val liveFullscreenBottomButtons = LinearLayout(this@MainActivity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -5334,7 +5410,7 @@ class MainActivity : AppCompatActivity() {
             itemsView.setSelection(n)
             updateLiveFullscreenTitle()
             resetLiveFullscreenHideTimer()
-            toast(ch.name)
+            toast(ch.name, false)
         }
 
         val liveKeys: (KeyEvent) -> Boolean = { e ->
@@ -5555,11 +5631,11 @@ class MainActivity : AppCompatActivity() {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(12), dp(8), dp(12), dp(8))
                 addView(icon("aspect"), lp(dp(26), dp(26), 0f, 0))
-                addView(label("Aspect Ratio", 16f, Color.WHITE), lp(WRAP, WRAP, 0f, 0).apply {
+                addView(label("Format d’affichage", 16f, Color.WHITE), lp(WRAP, WRAP, 0f, 0).apply {
                     leftMargin = dp(10)
                 })
             }
-            val speedText = label("The vitesse (${speedLabel(speeds[speedIndex])})", 16f, Color.WHITE)
+            val speedText = label("Vitesse (${speedLabel(speeds[speedIndex])})", 16f, Color.WHITE)
             val speedBtn = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -5611,7 +5687,7 @@ class MainActivity : AppCompatActivity() {
                 remotePanel.visibility = View.GONE
             })
             val remoteBtn = TextView(this).apply {
-                text = "🎮"
+                text = tr("🎮")
                 textSize = ts(20f)
                 setTextColor(Color.WHITE)
                 background = round(Color.parseColor("#99000000"), 8)
@@ -5625,7 +5701,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }.tvFocus(8)
             val pipBtn = TextView(this).apply {
-                text = "PIP"
+                text = tr("PIP")
                 textSize = ts(14f)
                 setTextColor(Color.WHITE)
                 background = round(Color.parseColor("#99000000"), 8)
@@ -5845,7 +5921,7 @@ class MainActivity : AppCompatActivity() {
             speedBtn.setOnClickListener {
                 speedIndex = (speedIndex + 1) % speeds.size
                 this@MainActivity.player?.setPlaybackSpeed(speeds[speedIndex])
-                speedText.text = "The vitesse (${speedLabel(speeds[speedIndex])})"
+                speedText.text = tr("Vitesse (${speedLabel(speeds[speedIndex])})")
                 poke()
             }
 
@@ -6091,7 +6167,7 @@ class MainActivity : AppCompatActivity() {
                 setPadding(dp(20), dp(10), dp(20), dp(10))
             }.tvFocus(10)
             val trailerBtn = TextView(this).apply {
-                text = "▶  Bande-annonce"
+                text = tr("▶  Bande-annonce")
                 textSize = ts(15f)
                 setTextColor(TEXT)
                 gravity = Gravity.CENTER
@@ -6220,15 +6296,16 @@ class MainActivity : AppCompatActivity() {
             if (!isSeries) {
                 // ----- Film -----
                 val pos = resumePos("vod:${item.id}")
-                playBtn.text =
+                playBtn.text = tr(
                     if (pos > 10000) "▶  Reprendre (${fmt(pos)})" else "▶  Lire"
+                )
                 playBtn.setOnClickListener {
                     returnAction = { openDetail(item) }
                     openPlayer(a.movieUrl(item.id, item.ext), "vod:${item.id}", item.name)
                 }
             } else {
                 // ----- Série -----
-                playBtn.text = "Chargement..."
+                playBtn.text = tr("Chargement...")
                 playBtn.alpha = 0.5f
                 var detailEps: List<XItem> = emptyList()
                 var selectedSeason: Int? = null
@@ -6249,7 +6326,7 @@ class MainActivity : AppCompatActivity() {
                     epList.removeAllViews()
                     detailEps = eps
                     if (eps.isEmpty()) {
-                        playBtn.text = "Aucun épisode"
+                        playBtn.text = tr("Aucun épisode")
                         return
                     }
                     val resumeEp = eps.firstOrNull { resumePos("ep:${it.id}") > 10000 }
@@ -6265,7 +6342,7 @@ class MainActivity : AppCompatActivity() {
                         seasonRow.removeAllViews()
                         seasons.forEach { s ->
                             val chip = TextView(this).apply {
-                                text = "Saison $s"
+                                text = tr("Saison $s")
                                 textSize = ts(14f)
                                 setTextColor(if (s == selectedSeason) Color.WHITE else TEXT)
                                 maxLines = 1
@@ -6287,19 +6364,22 @@ class MainActivity : AppCompatActivity() {
                     val shown = if (selectedSeason != null) {
                         eps.filter { it.season == selectedSeason }
                     } else eps
-                    epHeader.text = if (selectedSeason != null) {
-                        val vus = shown.count { isWatched("ep:${it.id}") }
-                        "Saison $selectedSeason (${shown.size} épisodes, $vus vus)"
-                    } else {
-                        val vus = eps.count { isWatched("ep:${it.id}") }
-                        "Épisodes (${eps.size}, $vus vus)"
-                    }
+                    epHeader.text = tr(
+                        if (selectedSeason != null) {
+                            val vus = shown.count { isWatched("ep:${it.id}") }
+                            "Saison $selectedSeason (${shown.size} épisodes, $vus vus)"
+                        } else {
+                            val vus = eps.count { isWatched("ep:${it.id}") }
+                            "Épisodes (${eps.size}, $vus vus)"
+                        }
+                    )
                     epHeader.visibility = View.VISIBLE
                     val startEp =
                         shown.firstOrNull { resumePos("ep:${it.id}") > 10000 } ?: shown.first()
                     playBtn.alpha = 1f
-                    playBtn.text =
+                    playBtn.text = tr(
                         if (resumePos("ep:${startEp.id}") > 10000) "▶  Reprendre" else "▶  Lire"
+                    )
                     playBtn.setOnClickListener { playEpisode(startEp) }
                     for (ep in shown) {
                         val watched = isWatched("ep:${ep.id}")
@@ -6569,8 +6649,8 @@ class MainActivity : AppCompatActivity() {
             else -> cacheSeries
         }
         val baseEntries = listOf(
-            CAT_FAV to "⭐ Favoris", CAT_RECENT to "🕒 Récents",
-            CAT_ALL to "Tout"
+            CAT_FAV to tr("⭐ Favoris"), CAT_RECENT to tr("🕒 Récents"),
+            CAT_ALL to tr("Tout")
         )
         if (cachedCats != null) {
             entries = baseEntries + cachedCats.map { it.id to it.name }
@@ -6737,7 +6817,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     // Messages : courts pour l'information, longs pour les erreurs
-    fun toast(msg: String) {
+    fun toast(msg: String, translate: Boolean = true) {
         val p = pill ?: return
         val important = msg.startsWith("Erreur") || msg.startsWith("Lecture") ||
             msg.startsWith("Identifiants") || msg.startsWith("Remplissez") ||
@@ -6745,7 +6825,7 @@ class MainActivity : AppCompatActivity() {
         val withSpinner = msg == "Chargement..." || msg == "Connexion..."
         pillJob?.cancel()
         pillSpinner?.visibility = if (withSpinner) View.VISIBLE else View.GONE
-        pillText?.text = msg
+        pillText?.text = if (translate) tr(msg) else msg
         p.visibility = View.VISIBLE
         pillJob = scope.launch {
             delay(if (important) 4000L else 1500L)

@@ -20,6 +20,13 @@ object Profiles {
 
     fun defaultProfile() = Profile(DEFAULT_ID, "Principal", "", false)
 
+    fun displayName(context: Context, profile: Profile): String =
+        if (profile.id == DEFAULT_ID && profile.name == "Principal") {
+            AppLocalization.text(context, "Principal")
+        } else {
+            profile.name
+        }
+
     fun all(context: Context): List<Profile> {
         val raw = prefs(context).getString("list", null)
         if (raw.isNullOrEmpty()) {

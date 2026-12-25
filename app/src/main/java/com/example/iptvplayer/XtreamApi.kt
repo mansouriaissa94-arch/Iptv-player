@@ -1,5 +1,6 @@
 package com.example.iptvplayer
 
+import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -46,8 +47,12 @@ class XtreamApi(
     user: String,
     pass: String,
     private val connectTimeoutMs: Int = 15_000,
-    private val readTimeoutMs: Int = 60_000
+    private val readTimeoutMs: Int = 60_000,
+    private val context: Context? = null
 ) : TvApi {
+
+    private fun text(value: String): String =
+        context?.let { AppLocalization.text(it, value) } ?: value
 
     private val user = URLEncoder.encode(user.trim(), "UTF-8")
     private val pass = URLEncoder.encode(pass.trim(), "UTF-8")
@@ -183,11 +188,11 @@ class XtreamApi(
             val arr = eps.optJSONArray(season) ?: continue
             for (i in 0 until arr.length()) {
                 val e = arr.getJSONObject(i)
-                val title = e.optString("title", "Épisode")
+                val title = e.optString("title", text("Épisode"))
                 list.add(
                     XItem(
                         id = e.optString("id"),
-                        name = "S$season - $title",
+                        name = text("S$season - $title"),
                         icon = e.optJSONObject("info")?.optString("movie_image"),
                         categoryId = null,
                         ext = e.optString("container_extension", "mp4"),
@@ -247,12 +252,12 @@ class XtreamApi(
         if (secs > 0) {
             val h = secs / 3600
             val m = (secs % 3600) / 60
-            return if (h > 0) "${h}h ${m}m" else "${m}m"
+            return text(if (h > 0) "${h}h ${m}m" else "${m}m")
         }
         val d = i.str("duration")
         if (d != null && d != "00:00:00") return d
         val r = i.str("episode_run_time")
-        if (r != null && r != "0") return "$r min"
+        if (r != null && r != "0") return text("$r min")
         return null
     }
 

@@ -1,12 +1,17 @@
 package com.example.iptvplayer
 
+import android.content.Context
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Locale
 
-class LocalM3uApi(private val m3uFile: File, private val epgFile: File?) : TvApi {
+class LocalM3uApi(
+    private val m3uFile: File,
+    private val epgFile: File?,
+    private val context: Context? = null
+) : TvApi {
 
     private data class Entry(
         val id: String,
@@ -16,6 +21,9 @@ class LocalM3uApi(private val m3uFile: File, private val epgFile: File?) : TvApi
         val url: String,
         val tvgId: String?
     )
+
+    private fun text(value: String): String =
+        context?.let { AppLocalization.text(it, value) } ?: value
 
     private val idPrefix = "m${m3uFile.absolutePath.hashCode()}_"
 
@@ -123,9 +131,9 @@ class LocalM3uApi(private val m3uFile: File, private val epgFile: File?) : TvApi
                         result.add(
                             Entry(
                                 id = "$idPrefix${result.size}",
-                                name = name ?: tvgName ?: "Chaîne ${result.size + 1}",
+                                name = name ?: tvgName ?: text("Chaîne ${result.size + 1}"),
                                 icon = logo,
-                                group = group ?: "Sans groupe",
+                                group = group ?: text("Sans groupe"),
                                 url = line,
                                 tvgId = tvgId
                             )

@@ -18,23 +18,27 @@ class ReminderReceiver : BroadcastReceiver() {
         ) {
             return
         }
-        val title = intent.getStringExtra("title") ?: "Rappel programme"
+        val title = intent.getStringExtra("title") ?: AppLocalization.text(context, "Rappel programme")
         val time = intent.getStringExtra("time") ?: ""
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             nm.createNotificationChannel(
                 NotificationChannel(
                     "rappels",
-                    "Rappels programmes",
+                    AppLocalization.text(context, "Rappels programmes"),
                     NotificationManager.IMPORTANCE_HIGH
                 )
             )
         }
         val notif = NotificationCompat.Builder(context, "rappels")
             .setSmallIcon(R.drawable.nuvex_icon)
-            .setContentTitle("Rappel : $title")
+            .setContentTitle(AppLocalization.text(context, "Rappel : $title"))
             .setContentText(
-                if (time.isEmpty()) "L'émission commence bientôt" else "Commence à $time"
+                if (time.isEmpty()) {
+                    AppLocalization.text(context, "L'émission commence bientôt")
+                } else {
+                    AppLocalization.text(context, "Commence à $time")
+                }
             )
             .setAutoCancel(true)
             .build()
