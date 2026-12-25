@@ -819,17 +819,28 @@ class MainActivity : AppCompatActivity() {
             setDataAndType(Uri.parse(url), "video/*")
         }
         try {
-            val defaultPackage = getSharedPreferences("settings", Context.MODE_PRIVATE)
-                .getString("externalPlayerPackage", null)
+            val prefs = getSharedPreferences("settings", Context.MODE_PRIVATE)
+            val storedPackage = prefs.getString("externalPlayerPackage", null)
                 ?.takeIf { it.isNotBlank() }
-            if (defaultPackage == null) {
-                startActivity(Intent.createChooser(intent, "Ouvrir avec un lecteur"))
+            val packageToUse = if (storedPackage != null) {
+                storedPackage
             } else {
-                intent.setPackage(defaultPackage)
-                startActivity(intent)
+                val first = installedPlayerApps().firstOrNull()
+                if (first == null) {
+                    toast("Aucun lecteur externe compatible n’est installé")
+                    return
+                }
+                prefs.edit()
+                    .putBoolean("externalPlayer", true)
+                    .putString("externalPlayerPackage", first.first)
+                    .putString("externalPlayerName", first.second)
+                    .apply()
+                first.first
             }
+            intent.setPackage(packageToUse)
+            startActivity(intent)
         } catch (e: Exception) {
-            toast("Aucun lecteur externe compatible n’est installé")
+            toast("Le lecteur par défaut est indisponible : change-le dans les réglages")
         }
     }
 
@@ -2526,19 +2537,23 @@ class MainActivity : AppCompatActivity() {
         getSharedPreferences("settings", Context.MODE_PRIVATE)
             .getBoolean("externalPlayer", false)
 
+    private fun externalPlayerDisplayName(): String =
+        getSharedPreferences("settings", Context.MODE_PRIVATE)
+            .getString("externalPlayerName", null)
+            ?.takeIf { it.isNotBlank() }
+            ?: "Aucun lecteur choisi"
+
     private fun defaultPlayerName(): String {
         val prefs = getSharedPreferences("settings", Context.MODE_PRIVATE)
         if (!prefs.getBoolean("externalPlayer", false)) return "Intégré (Nuvex)"
-        return prefs.getString("externalPlayerName", null)
-            ?.takeIf { it.isNotBlank() }
-            ?: "Choix à chaque lecture"
+        return externalPlayerDisplayName()
     }
 
-    private fun showDefaultPlayerDialog(onSelected: () -> Unit) {
+    private fun installedPlayerApps(): List<Pair<String, String>> {
         val probe = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(Uri.parse("http://localhost/video.mp4"), "video/*")
         }
-        val apps = packageManager.queryIntentActivities(probe, 0).mapNotNull { resolve ->
+        return packageManager.queryIntentActivities(probe, 0).mapNotNull { resolve ->
             val info = resolve.activityInfo
             val pkg = info.packageName
             if (pkg == this@MainActivity.packageName) {
@@ -2548,8 +2563,12 @@ class MainActivity : AppCompatActivity() {
                 if (name.isBlank()) null else pkg to name
             }
         }.distinctBy { it.first }.sortedBy { it.second.lowercase(Locale.ROOT) }
-        val packages = mutableListOf<String?>(null, "")
-        val names = mutableListOf("Intégré (Nuvex)", "Choisir à chaque lecture")
+    }
+
+    private fun showDefaultPlayerDialog(onSelected: () -> Unit) {
+        val apps = installedPlayerApps()
+        val packages = mutableListOf<String?>(null)
+        val names = mutableListOf("Intégré (Nuvex)")
         apps.forEach { (pkg, name) ->
             packages.add(pkg)
             names.add(name)
@@ -2562,10 +2581,6 @@ class MainActivity : AppCompatActivity() {
                 val editor = getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
                 if (pkg == null) {
                     editor.putBoolean("externalPlayer", false)
-                    editor.remove("externalPlayerPackage")
-                    editor.remove("externalPlayerName")
-                } else if (pkg.isEmpty()) {
-                    editor.putBoolean("externalPlayer", true)
                     editor.remove("externalPlayerPackage")
                     editor.remove("externalPlayerName")
                 } else {
@@ -2850,6 +2865,10 @@ class MainActivity : AppCompatActivity() {
                 toast("Prochaine lecture avec une application externe")
                 onRefresh()
             }
+        )
+        playerRow.addView(
+            label(externalPlayerDisplayName(), 13f, TEXT_SECONDARY),
+            lp(WRAP, WRAP, 0f, 0).apply { leftMargin = dp(10) }
         )
 
         val defaultPlayerBtn = button("Choisir le lecteur par défaut")
