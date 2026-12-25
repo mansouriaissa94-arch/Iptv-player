@@ -122,6 +122,7 @@ class MainActivity : AppCompatActivity() {
     private var kidsUnlocked = false
     private var playerOverlay: FrameLayout? = null
     private var currentScreenRoot: FrameLayout? = null
+    private var suppressMainPageDone = false
     private var pendingChannelId: String? = null
     private var pendingOpenAfterConnect: Pair<String, String>? = null
     private var pendingSectionQuery: String? = null
@@ -952,6 +953,7 @@ class MainActivity : AppCompatActivity() {
         }
         setContentView(frame)
         currentScreenRoot = frame
+        suppressMainPageDone = false
         ensurePill(frame)
         ViewCompat.requestApplyInsets(frame)
     }
@@ -1418,7 +1420,6 @@ class MainActivity : AppCompatActivity() {
     // ---------- Connexion ----------
 
     private fun showLogin(auto: Boolean) {
-        onBack = null
         stopPlayback()
         val prefs = getSharedPreferences("xtream", Context.MODE_PRIVATE)
         val savedName = prefs.getString("name", "") ?: ""
@@ -1520,7 +1521,12 @@ class MainActivity : AppCompatActivity() {
             addView(right, lp(0, MATCH, 1f, 0))
             alpha = 0f
         }
-        setScreen(root)
+        val returnAction: (() -> Unit)? = if (currentScreenRoot?.findViewWithTag("main_rail") != null) {
+            { showSection(currentSectionMode) }
+        } else {
+            null
+        }
+        showMainPage(root, returnAction)
         root.animate().alpha(1f).setDuration(400).start()
 
         if (auto) {
@@ -1622,7 +1628,7 @@ class MainActivity : AppCompatActivity() {
 
         val backBtn = circleIcon("back", 8)
         backBtn.tvFocus(20)
-        backBtn.setOnClickListener { onDone() }
+        backBtn.setOnClickListener { onBack?.invoke() }
         val title = TextView(this).apply {
             text = "Comptes"
             textSize = ts(22f)
@@ -1736,8 +1742,7 @@ class MainActivity : AppCompatActivity() {
                 lp(MATCH, WRAP, 0f, 0).apply { setMargins(dp(18), dp(8), dp(18), dp(18)) }
             )
         }
-        setScreen(content)
-        onBack = { onDone() }
+        showMainPage(content, onDone)
     }
 
     private fun pinDialog(title: String, expectedPin: String, onValid: () -> Unit) {
@@ -1858,7 +1863,7 @@ class MainActivity : AppCompatActivity() {
 
         val backBtn = circleIcon("back", 8)
         backBtn.tvFocus(20)
-        backBtn.setOnClickListener { onDone() }
+        backBtn.setOnClickListener { onBack?.invoke() }
         val title = TextView(this).apply {
             text = "Profils"
             textSize = ts(22f)
@@ -1964,8 +1969,7 @@ class MainActivity : AppCompatActivity() {
                 lp(MATCH, WRAP, 0f, 0).apply { setMargins(dp(18), dp(8), dp(18), dp(18)) }
             )
         }
-        setScreen(content)
-        onBack = { onDone() }
+        showMainPage(content, onDone)
     }
 
     private fun connect(name: String, server: String, user: String, pass: String) {
@@ -2236,6 +2240,66 @@ class MainActivity : AppCompatActivity() {
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.setTextColor(buttonColor)
     }
 
+    private fun showMainPage(content: View, onDone: (() -> Unit)? = null) {
+        val frame = currentScreenRoot
+        val rail = frame?.findViewWithTag("main_rail") as? LinearLayout
+        val parent = rail?.parent as? LinearLayout
+        if (frame == null || rail == null || parent == null) {
+            setScreen(content)
+            onBack = onDone
+            return
+        }
+        val railIndex = parent.indexOfChild(rail)
+        if (railIndex < 0 || railIndex + 1 >= parent.childCount) {
+            setScreen(content)
+            onBack = onDone
+            return
+        }
+        val mainIndex = railIndex + 1
+        val currentMain = parent.getChildAt(mainIndex) ?: return
+        if (currentMain.tag == "main_page" || currentMain.tag == "main_menu_page") {
+            val close = onBack
+            if (close != null) {
+                suppressMainPageDone = true
+                try {
+                    close()
+                } finally {
+                    suppressMainPageDone = false
+                }
+                showMainPage(content, onDone)
+            }
+            return
+        }
+        val previousBack = onBack
+        val previousKeyHandler = keyHandler
+        val previousMain = currentMain
+        var page: View? = null
+        var closed = false
+
+        fun close() {
+            if (closed) return
+            closed = true
+            val currentPage = page
+            if (currentPage != null && currentPage.parent == parent) {
+                parent.removeView(currentPage)
+                parent.addView(previousMain, mainIndex, lp(0, MATCH, 1f, 0))
+            }
+            page = null
+            onBack = previousBack
+            keyHandler = previousKeyHandler
+            if (!suppressMainPageDone) onDone?.invoke()
+        }
+
+        page = content
+        content.tag = "main_page"
+        content.setBackgroundColor(BG)
+        (content.parent as? ViewGroup)?.removeView(content)
+        parent.removeView(previousMain)
+        parent.addView(content, mainIndex, lp(0, MATCH, 1f, 0))
+        onBack = { close() }
+        keyHandler = null
+    }
+
     private fun showMainMenu(mode: String) {
         val frame = currentScreenRoot ?: return
         val rail = frame.findViewWithTag("main_rail") as? LinearLayout ?: return
@@ -2289,15 +2353,16 @@ class MainActivity : AppCompatActivity() {
             action: () -> Unit
         ) {
             val dangerText = if (darkMode) Color.parseColor("#FF7A90") else Color.parseColor("#C62828")
-            val badgeColor = when {
-                danger && darkMode -> Color.parseColor("#33FF7A90")
-                danger -> Color.parseColor("#1AC62828")
-                iconKind == "search" || iconKind == "gear" -> Color.parseColor("#337C4DFF")
-                else -> Color.parseColor("#3300E5FF")
-            }
             val badge = icon(iconKind, 8).apply {
-                tint = Color.WHITE
-                background = round(badgeColor, 14)
+                tint = if (danger) dangerText else ACCENT
+                background = if (danger) {
+                    round(
+                        if (darkMode) Color.parseColor("#33FF7A90") else Color.parseColor("#1AC62828"),
+                        14
+                    )
+                } else {
+                    round(CARD2, 14)
+                }
             }
             val texts = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -2333,7 +2398,7 @@ class MainActivity : AppCompatActivity() {
                     if (danger) {
                         if (darkMode) Color.parseColor("#33FF7A90") else Color.parseColor("#1AC62828")
                     } else {
-                        CARD2
+                        CARD
                     },
                     18
                 )
@@ -2352,13 +2417,10 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), dp(4), dp(4), dp(12))
-            val logo = TextView(this@MainActivity).apply {
-                text = "N"
-                textSize = ts(26f)
-                setTextColor(Color.WHITE)
-                gravity = Gravity.CENTER
-                typeface = Typeface.DEFAULT_BOLD
-                background = gradientBg(16)
+            val logo = ImageView(this@MainActivity).apply {
+                setImageResource(R.drawable.nuvex_icon)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                contentDescription = "Nuvex"
             }
             addView(logo, lp(dp(52), dp(52), 0f, 0))
             val titles = LinearLayout(this@MainActivity).apply {
@@ -2432,7 +2494,7 @@ class MainActivity : AppCompatActivity() {
         stopPlayback()
         val backBtn = circleIcon("back", 8)
         backBtn.tvFocus(20)
-        backBtn.setOnClickListener { onDone() }
+        backBtn.setOnClickListener { onBack?.invoke() }
         val title = TextView(this).apply {
             text = "Recherche globale"
             textSize = ts(22f)
@@ -2538,8 +2600,7 @@ class MainActivity : AppCompatActivity() {
                 lp(MATCH, 0, 1f, 0).apply { setMargins(dp(18), 0, dp(18), dp(8)) }
             )
         }
-        setScreen(content)
-        onBack = { onDone() }
+        showMainPage(content, onDone)
     }
 
     // ---------- Section : TV, Films, Séries ----------
@@ -2757,7 +2818,6 @@ class MainActivity : AppCompatActivity() {
                         .putString("name", v).apply()
                     applyTheme(v)
                     refreshChips(themeRow, names[i])
-                    showSection(currentSectionMode)
                     onRefresh()
                     toast("Thème : ${names[i]}")
                 }
@@ -2803,7 +2863,6 @@ class MainActivity : AppCompatActivity() {
                         .getString("name", "nuvex") ?: "nuvex"
                     applyTheme(themeName)
                     refreshAccents()
-                    showSection(currentSectionMode)
                     onRefresh()
                     toast(if (hex == null) "Accent : couleur du thème" else "Accent : $accentName")
                 }
@@ -2842,7 +2901,7 @@ class MainActivity : AppCompatActivity() {
             settingChip("Grille", displayPref != "list") {
                 getSharedPreferences("ui", Context.MODE_PRIVATE).edit()
                     .putString("display", "grid").apply()
-                showSection(currentSectionMode)
+                onRefresh()
                 toast("Affichage : grille")
             },
             lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(8) }
@@ -2851,7 +2910,7 @@ class MainActivity : AppCompatActivity() {
             settingChip("Liste", displayPref == "list") {
                 getSharedPreferences("ui", Context.MODE_PRIVATE).edit()
                     .putString("display", "list").apply()
-                showSection(currentSectionMode)
+                onRefresh()
                 toast("Affichage : liste")
             }
         )
@@ -2872,7 +2931,7 @@ class MainActivity : AppCompatActivity() {
                     settingChip(chipText, thumbPref == value) {
                         getSharedPreferences("ui", Context.MODE_PRIVATE).edit()
                             .putString("thumb", value).apply()
-                        showSection(currentSectionMode)
+                        onRefresh()
                         toast("Taille : $chipText")
                     },
                     lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(6) }
@@ -2893,7 +2952,7 @@ class MainActivity : AppCompatActivity() {
             settingChip("Normale", !densityPref) {
                 getSharedPreferences("ui", Context.MODE_PRIVATE).edit()
                     .putBoolean("compact", false).apply()
-                showSection(currentSectionMode)
+                onRefresh()
                 toast("Densité : normale")
             },
             lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(8) }
@@ -2902,7 +2961,7 @@ class MainActivity : AppCompatActivity() {
             settingChip("Compacte", densityPref) {
                 getSharedPreferences("ui", Context.MODE_PRIVATE).edit()
                     .putBoolean("compact", true).apply()
-                showSection(currentSectionMode)
+                onRefresh()
                 toast("Densité : compacte")
             }
         )
@@ -2927,7 +2986,7 @@ class MainActivity : AppCompatActivity() {
                 settingChip(chipText, textScalePref == value) {
                     getSharedPreferences("ui", Context.MODE_PRIVATE).edit()
                         .putString("textScale", value).apply()
-                    showSection(currentSectionMode)
+                    onRefresh()
                     toast("Texte : $chipText")
                 },
                 lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(6) }
@@ -2952,7 +3011,6 @@ class MainActivity : AppCompatActivity() {
                     val themeName = getSharedPreferences("theme", Context.MODE_PRIVATE)
                         .getString("name", "nuvex") ?: "nuvex"
                     applyTheme(themeName)
-                    showSection(currentSectionMode)
                     onRefresh()
                     toast("Apparence : $chipText")
                 },
@@ -3088,9 +3146,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showSettingsDialog() {
-        val container = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val container = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.VERTICAL
+        }
         val title = gradientTitle("Réglages", 22f)
-        var dialog: AlertDialog? = null
         var render: (() -> Unit)? = null
         render = {
             title.setTextColor(TEXT)
@@ -3106,24 +3165,31 @@ class MainActivity : AppCompatActivity() {
                 },
                 lp(MATCH, WRAP, 0f, 0)
             )
-            dialog?.let { styleDialog(it) }
         }
         render?.invoke()
-        val d = AlertDialog.Builder(this)
-            .setCustomTitle(title)
-            .setView(
-                ScrollView(this).apply {
+        val backBtn = circleIcon("back", 8).apply {
+            contentDescription = "Fermer les réglages"
+            setOnClickListener { onBack?.invoke() }
+        }.tvFocus(20)
+        val header = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(10), dp(14), dp(6))
+            addView(backBtn, lp(dp(40), dp(40), 0f, 0))
+            addView(title, lp(0, WRAP, 1f, 0).apply { leftMargin = dp(14) })
+        }
+        val content = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(header, lp(MATCH, WRAP, 0f, 0))
+            addView(
+                ScrollView(this@MainActivity).apply {
                     isFillViewport = true
                     addView(container, ViewGroup.LayoutParams(MATCH, WRAP))
-                }
+                },
+                lp(MATCH, 0, 1f, 0)
             )
-            .setNegativeButton("Fermer", null)
-            .create()
-        dialog = d
-        d.setCancelable(true)
-        d.setCanceledOnTouchOutside(true)
-        d.show()
-        styleDialog(d)
+        }
+        showMainPage(content) { showSection(currentSectionMode) }
     }
 
     private fun reminderKey(channel: String, title: String): Int = "$channel|$title".hashCode()
