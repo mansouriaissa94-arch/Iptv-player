@@ -3217,15 +3217,14 @@ class MainActivity : AppCompatActivity() {
         val liveAspectBtn = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10), dp(6), dp(10), dp(6))
-            background = round(Color.parseColor("#99000000"), 8)
-            contentDescription = "Format de l’écran"
-            addView(icon("aspect"), lp(dp(24), dp(24), 0f, 0))
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            contentDescription = "Aspect Ratio"
+            addView(icon("aspect"), lp(dp(26), dp(26), 0f, 0))
             addView(
-                label("Format", 14f, Color.WHITE),
-                lp(WRAP, WRAP, 0f, 0).apply { leftMargin = dp(6) }
+                label("Aspect Ratio", 16f, Color.WHITE),
+                lp(WRAP, WRAP, 0f, 0).apply { leftMargin = dp(10) }
             )
-        }.tvFocus(8)
+        }.tvFocus(10)
         val livePv: PlayerView? = if (live) PlayerView(this).apply {
             player = this@MainActivity.player
             setBackgroundColor(Color.BLACK)
@@ -3238,30 +3237,35 @@ class MainActivity : AppCompatActivity() {
         val playerBox: FrameLayout? = if (livePv != null) {
             FrameLayout(this).apply {
                 addView(livePv, FrameLayout.LayoutParams(MATCH, MATCH))
-                addView(
-                    fsButton,
-                    FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply {
-                        setMargins(dp(8), dp(8), dp(8), dp(8))
-                    }
-                )
-                addView(
-                    channelListBtn,
-                    FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START).apply {
-                        setMargins(dp(8), dp(8), dp(8), dp(8))
-                    }
-                )
-                addView(
-                    liveAspectBtn,
-                    FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-                        setMargins(dp(8), dp(8), dp(8), dp(70))
-                    }
-                )
             }
         } else null
 
         val liveTrackBtn: TextView? = if (playerBox != null && livePv != null) {
             TrackPicker.attach(this, player, playerBox, livePv, 70) { fullscreen }
         } else null
+        val liveBottomButtons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(2), dp(12), dp(10))
+            background = round(Color.parseColor("#66000000"), 12)
+        }
+        playerBox?.addView(
+            liveBottomButtons,
+            FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+                setMargins(dp(8), dp(8), dp(8), dp(70))
+            }
+        )
+        fun addBottomButton(view: View, rightMargin: Int = 0) {
+            (view.parent as? ViewGroup)?.removeView(view)
+            liveBottomButtons.addView(
+                view,
+                lp(WRAP, WRAP, 0f, 0).apply { this.rightMargin = dp(rightMargin) }
+            )
+        }
+        addBottomButton(liveAspectBtn, 40)
+        addBottomButton(channelListBtn, 20)
+        addBottomButton(fsButton, 10)
+        liveTrackBtn?.let { addBottomButton(it) }
 
         // ----- Programme TV (EPG) sous la vidéo en direct -----
         val epgList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -3763,6 +3767,7 @@ class MainActivity : AppCompatActivity() {
             fsButton.text = if (on) "✕" else "⛶"
             liveAspectBtn.visibility = View.VISIBLE
             fsButton.visibility = View.VISIBLE
+            liveBottomButtons.visibility = View.VISIBLE
             channelListBtn.visibility = if (on) View.VISIBLE else View.GONE
             if (on) {
                 livePv?.showController()
@@ -4848,10 +4853,12 @@ class MainActivity : AppCompatActivity() {
             liveModeIndex = (liveModeIndex + 1) % liveModes.size
             livePv?.resizeMode = liveModes[liveModeIndex].first
             toast(liveModes[liveModeIndex].second)
+            livePv?.showController()
         }
         livePv?.setControllerVisibilityListener(
             PlayerView.ControllerVisibilityListener { visibility ->
                 val show = visibility == View.VISIBLE || !fullscreen
+                liveBottomButtons.visibility = if (show) View.VISIBLE else View.GONE
                 liveAspectBtn.visibility = if (show) View.VISIBLE else View.GONE
                 fsButton.visibility = if (show) View.VISIBLE else View.GONE
                 channelListBtn.visibility = if (fullscreen && show) View.VISIBLE else View.GONE
