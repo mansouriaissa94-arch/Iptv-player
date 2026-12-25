@@ -819,7 +819,15 @@ class MainActivity : AppCompatActivity() {
             setDataAndType(Uri.parse(url), "video/*")
         }
         try {
-            startActivity(Intent.createChooser(intent, "Ouvrir avec un lecteur"))
+            val defaultPackage = getSharedPreferences("settings", Context.MODE_PRIVATE)
+                .getString("externalPlayerPackage", null)
+                ?.takeIf { it.isNotBlank() }
+            if (defaultPackage == null) {
+                startActivity(Intent.createChooser(intent, "Ouvrir avec un lecteur"))
+            } else {
+                intent.setPackage(defaultPackage)
+                startActivity(intent)
+            }
         } catch (e: Exception) {
             toast("Aucun lecteur externe compatible n’est installé")
         }
@@ -2518,6 +2526,63 @@ class MainActivity : AppCompatActivity() {
         getSharedPreferences("settings", Context.MODE_PRIVATE)
             .getBoolean("externalPlayer", false)
 
+    private fun defaultPlayerName(): String {
+        val prefs = getSharedPreferences("settings", Context.MODE_PRIVATE)
+        if (!prefs.getBoolean("externalPlayer", false)) return "Intégré (Nuvex)"
+        return prefs.getString("externalPlayerName", null)
+            ?.takeIf { it.isNotBlank() }
+            ?: "Choix à chaque lecture"
+    }
+
+    private fun showDefaultPlayerDialog(onSelected: () -> Unit) {
+        val probe = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(Uri.parse("http://localhost/video.mp4"), "video/*")
+        }
+        val apps = packageManager.queryIntentActivities(probe, 0).mapNotNull { resolve ->
+            val info = resolve.activityInfo
+            val pkg = info.packageName
+            if (pkg == this@MainActivity.packageName) {
+                null
+            } else {
+                val name = info.loadLabel(packageManager)?.toString().orEmpty()
+                if (name.isBlank()) null else pkg to name
+            }
+        }.distinctBy { it.first }.sortedBy { it.second.lowercase(Locale.ROOT) }
+        val packages = mutableListOf<String?>(null, "")
+        val names = mutableListOf("Intégré (Nuvex)", "Choisir à chaque lecture")
+        apps.forEach { (pkg, name) ->
+            packages.add(pkg)
+            names.add(name)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Lecteur par défaut")
+            .setItems(names.toTypedArray()) { _, which ->
+                val pkg = packages[which]
+                val name = names[which]
+                val editor = getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
+                if (pkg == null) {
+                    editor.putBoolean("externalPlayer", false)
+                    editor.remove("externalPlayerPackage")
+                    editor.remove("externalPlayerName")
+                } else if (pkg.isEmpty()) {
+                    editor.putBoolean("externalPlayer", true)
+                    editor.remove("externalPlayerPackage")
+                    editor.remove("externalPlayerName")
+                } else {
+                    editor.putBoolean("externalPlayer", true)
+                    editor.putString("externalPlayerPackage", pkg)
+                    editor.putString("externalPlayerName", name)
+                }
+                editor.apply()
+                toast("Lecteur par défaut : $name")
+                onSelected()
+            }
+            .setNegativeButton("Annuler", null)
+            .create()
+        dialog.show()
+        styleDialog(dialog)
+    }
+
     private fun isMeteredNetwork(): Boolean {
         val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val network = cm.activeNetwork ?: return false
@@ -2773,6 +2838,7 @@ class MainActivity : AppCompatActivity() {
                 getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
                     .putBoolean("externalPlayer", false).apply()
                 toast("Lecteur intégré activé")
+                onRefresh()
             },
             lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(8) }
         )
@@ -2782,8 +2848,14 @@ class MainActivity : AppCompatActivity() {
                     .putBoolean("externalPlayer", true).apply()
                 player?.pause()
                 toast("Prochaine lecture avec une application externe")
+                onRefresh()
             }
         )
+
+        val defaultPlayerBtn = button("Choisir le lecteur par défaut")
+        defaultPlayerBtn.setOnClickListener {
+            showDefaultPlayerDialog { onRefresh() }
+        }
 
         val dataCheck = CheckBox(this).apply {
             text = "Économiser les données (réseau mobile)"
@@ -2851,6 +2923,10 @@ class MainActivity : AppCompatActivity() {
                 card(HorizontalScrollView(this@MainActivity).apply { addView(playerRow) }),
                 lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(12) }
             )
+            addView(
+                defaultPlayerBtn,
+                lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(8) }
+            )
             addView(card(dataCheck), lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(16) })
             addView(exportBtn, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(16) })
             addView(importBtn, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(8) })
@@ -2861,6 +2937,10 @@ class MainActivity : AppCompatActivity() {
                     12f, GRAY
                 ),
                 lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(8) }
+            )
+            addView(
+                label("Lecteur par défaut : ${defaultPlayerName()}", 13f, TEXT_SECONDARY),
+                lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(12) }
             )
         }
         return box
