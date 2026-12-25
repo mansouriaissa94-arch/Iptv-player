@@ -2204,8 +2204,11 @@ class MainActivity : AppCompatActivity() {
         return globalApis.putIfAbsent(acc.key, created) ?: created
     }
 
-    private suspend fun globalSearch(q: String): List<GlobalHit> = coroutineScope {
-        val requests = loadAccounts().flatMap { acc ->
+    private suspend fun globalSearch(
+        q: String,
+        onHits: (List<GlobalHit>) -> Unit
+    ): List<GlobalHit> = coroutineScope {
+        val requests = loadAccounts().sortedBy { it.key != currentAccountKey() }.flatMap { acc ->
             try {
                 val api = globalApisFor(acc)
                 listOf(
@@ -2221,7 +2224,7 @@ class MainActivity : AppCompatActivity() {
         }
         requests.map { request ->
             async(Dispatchers.IO) {
-                try {
+                val hits = try {
                     val cacheKey = "${request.account.key}|${request.mode}"
                     val items = globalListsCache[cacheKey] ?: try {
                         request.fetcher().also { globalListsCache[cacheKey] = it }
@@ -2238,6 +2241,10 @@ class MainActivity : AppCompatActivity() {
                 } catch (e: Exception) {
                     emptyList<GlobalHit>()
                 }
+                if (hits.isNotEmpty()) {
+                    withContext(Dispatchers.Main) { onHits(hits) }
+                }
+                hits
             }
         }.awaitAll().flatten()
     }
@@ -2563,9 +2570,60 @@ class MainActivity : AppCompatActivity() {
 
         var debounceJob: Job? = null
         var searchJob: Job? = null
+        var searchGeneration = 0
+
+        fun renderHits(hits: List<GlobalHit>, q: String, finished: Boolean) {
+            resultsCol.removeAllViews()
+            if (hits.isEmpty()) {
+                resultsCol.addView(
+                    label(
+                        if (finished) "Aucun résultat pour « $q »" else "Recherche en cours...",
+                        if (finished) 14f else 13f,
+                        GRAY
+                    ),
+                    lp(MATCH, WRAP, 0f, 0)
+                )
+                return
+            }
+            if (!finished) {
+                resultsCol.addView(
+                    label("Résultats partiels…", 12f, GRAY),
+                    lp(MATCH, WRAP, 0f, 0).apply { bottomMargin = dp(8) }
+                )
+            }
+            hits.forEach { hit ->
+                val nameT = TextView(this@MainActivity).apply {
+                    text = hit.item.name
+                    textSize = ts(16f)
+                    setTextColor(TEXT)
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                }
+                val subT = TextView(this@MainActivity).apply {
+                    text = "${hit.label} • ${hit.account.name.ifEmpty { hit.account.user }}"
+                    textSize = ts(12f)
+                    setTextColor(GRAY)
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                }
+                val row = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = round(CARD, 10)
+                    setPadding(dp(14), dp(10), dp(14), dp(10))
+                    addView(nameT)
+                    addView(subT)
+                    setOnClickListener { openGlobalResult(hit) }
+                }.tvFocus(10)
+                resultsCol.addView(
+                    row,
+                    lp(MATCH, WRAP, 0f, 0).apply { bottomMargin = dp(8) }
+                )
+            }
+        }
 
         fun performSearch() {
             val q = searchField.text.toString().trim()
+            val generation = ++searchGeneration
             searchJob?.cancel()
             resultsCol.removeAllViews()
             if (q.length < 2) {
@@ -2580,42 +2638,17 @@ class MainActivity : AppCompatActivity() {
                 lp(MATCH, WRAP, 0f, 0)
             )
             searchJob = scope.launch {
-                val hits = withContext(Dispatchers.IO) { globalSearch(q) }
-                resultsCol.removeAllViews()
-                if (hits.isEmpty()) {
-                    resultsCol.addView(
-                        label("Aucun résultat pour « $q »", 14f, GRAY),
-                        lp(MATCH, WRAP, 0f, 0)
-                    )
-                    return@launch
+                val partialHits = mutableListOf<GlobalHit>()
+                val hits = withContext(Dispatchers.IO) {
+                    globalSearch(q) { newHits ->
+                        if (generation == searchGeneration) {
+                            partialHits.addAll(newHits)
+                            renderHits(partialHits, q, false)
+                        }
+                    }
                 }
-                hits.forEach { hit ->
-                    val nameT = TextView(this@MainActivity).apply {
-                        text = hit.item.name
-                        textSize = ts(16f)
-                        setTextColor(TEXT)
-                        maxLines = 1
-                        ellipsize = TextUtils.TruncateAt.END
-                    }
-                    val subT = TextView(this@MainActivity).apply {
-                        text = "${hit.label} • ${hit.account.name.ifEmpty { hit.account.user }}"
-                        textSize = ts(12f)
-                        setTextColor(GRAY)
-                        maxLines = 1
-                        ellipsize = TextUtils.TruncateAt.END
-                    }
-                    val row = LinearLayout(this@MainActivity).apply {
-                        orientation = LinearLayout.VERTICAL
-                        background = round(CARD, 10)
-                        setPadding(dp(14), dp(10), dp(14), dp(10))
-                        addView(nameT)
-                        addView(subT)
-                        setOnClickListener { openGlobalResult(hit) }
-                    }.tvFocus(10)
-                    resultsCol.addView(
-                        row,
-                        lp(MATCH, WRAP, 0f, 0).apply { bottomMargin = dp(8) }
-                    )
+                if (generation == searchGeneration) {
+                    renderHits(hits, q, true)
                 }
             }
         }
@@ -2623,7 +2656,7 @@ class MainActivity : AppCompatActivity() {
         searchField.doAfterTextChanged {
             debounceJob?.cancel()
             debounceJob = scope.launch {
-                delay(500)
+                delay(300)
                 performSearch()
             }
         }
