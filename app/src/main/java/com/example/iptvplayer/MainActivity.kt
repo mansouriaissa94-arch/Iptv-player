@@ -3230,6 +3230,10 @@ class MainActivity : AppCompatActivity() {
             player = this@MainActivity.player
             setBackgroundColor(Color.BLACK)
             resizeMode = liveModes[liveModeIndex].first
+            useController = true
+            setControllerShowTimeoutMs(3000)
+            setControllerHideOnTouch(true)
+            setControllerAutoShow(true)
         } else null
         val playerBox: FrameLayout? = if (livePv != null) {
             FrameLayout(this).apply {
@@ -3248,8 +3252,8 @@ class MainActivity : AppCompatActivity() {
                 )
                 addView(
                     liveAspectBtn,
-                    FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
-                        setMargins(dp(8), dp(8), dp(8), dp(8))
+                    FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+                        setMargins(dp(8), dp(8), dp(8), dp(70))
                     }
                 )
             }
@@ -3757,8 +3761,14 @@ class MainActivity : AppCompatActivity() {
             itemsView.visibility = if (on) View.GONE else View.VISIBLE
             epgPanel?.visibility = if (on) View.GONE else View.VISIBLE
             fsButton.text = if (on) "✕" else "⛶"
+            liveAspectBtn.visibility = View.VISIBLE
+            fsButton.visibility = View.VISIBLE
             channelListBtn.visibility = if (on) View.VISIBLE else View.GONE
-            liveTrackBtn?.visibility = if (on) View.GONE else View.VISIBLE
+            if (on) {
+                livePv?.showController()
+            } else {
+                liveTrackBtn?.visibility = View.VISIBLE
+            }
         }
 
         fun goBack() {
@@ -4838,6 +4848,13 @@ class MainActivity : AppCompatActivity() {
             liveModeIndex = (liveModeIndex + 1) % liveModes.size
             livePv?.resizeMode = liveModes[liveModeIndex].first
             toast(liveModes[liveModeIndex].second)
+        }
+        livePv?.setControllerVisibilityListener { visibility ->
+            val show = visibility == View.VISIBLE || !fullscreen
+            liveAspectBtn.visibility = if (show) View.VISIBLE else View.GONE
+            fsButton.visibility = if (show) View.VISIBLE else View.GONE
+            channelListBtn.visibility = if (fullscreen && show) View.VISIBLE else View.GONE
+            liveTrackBtn?.visibility = if (show) View.VISIBLE else View.GONE
         }
         search.doAfterTextChanged { refresh() }
 
