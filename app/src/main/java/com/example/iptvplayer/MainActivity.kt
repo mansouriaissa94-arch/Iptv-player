@@ -2515,8 +2515,8 @@ class MainActivity : AppCompatActivity() {
         addRow("list", "Format de flux", "MPEG-TS (.ts) / HLS (.m3u8)") {
             showStreamFormatPage()
         }
-        addRow("list", "RATTRAPER", "Choisir une chaîne puis un programme passé") {
-            showGuide(null, null, catchupOnly = true)
+        addRow("list", "RATTRAPER", "Catégories, chaînes puis programmes passés") {
+            showCatchupCategories()
         }
         col.addView(
             View(this).apply { setBackgroundColor(LINE) },
@@ -3558,17 +3558,225 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun showCatchupCategories() {
+        val a = api ?: return
+        val gridCol = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(12))
+        }
+        var items: List<XItem> = cacheLive.orEmpty()
+        var cards: List<Triple<String, String, Int>> = emptyList()
+
+        fun showChannels(list: List<XItem>, title: String) {
+            if (list.isEmpty()) {
+                toast("Aucune chaîne dans cette catégorie")
+                return
+            }
+            AlertDialog.Builder(this@MainActivity)
+                .setTitle(title)
+                .setItems(list.map { it.name }.toTypedArray()) { _, which ->
+                    val channel = list[which]
+                    showGuide(
+                        channel.id,
+                        channel.name,
+                        catchupOnly = true,
+                        backAction = { showCatchupCategories() }
+                    )
+                }
+                .show()
+        }
+
+        fun renderCards(filter: String = "") {
+            gridCol.removeAllViews()
+            val visible = cards.filter {
+                filter.isBlank() || it.second.contains(filter, true)
+            }
+            if (visible.isEmpty()) {
+                gridCol.addView(
+                    label("Aucune catégorie trouvée", 14f, GRAY),
+                    lp(MATCH, WRAP, 0f, 0)
+                )
+                return
+            }
+            visible.chunked(2).forEach { rowCards ->
+                val row = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                }
+                rowCards.forEach { (id, name, count) ->
+                    val card = LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(dp(12), dp(10), dp(12), dp(10))
+                        background = round(CARD, 10)
+                        val badge = icon("tv", 6).apply {
+                            tint = CYAN
+                            background = round(CARD2, 8)
+                        }
+                        addView(badge, lp(dp(38), dp(38), 0f, 0))
+                        addView(
+                            label(name, 15f, TEXT).apply {
+                                maxLines = 1
+                                ellipsize = TextUtils.TruncateAt.END
+                            },
+                            lp(0, WRAP, 1f, 0).apply { leftMargin = dp(10) }
+                        )
+                        addView(label(count.toString(), 14f, GRAY))
+                        addView(
+                            label("›", 24f, GRAY),
+                            lp(WRAP, WRAP, 0f, 0).apply { leftMargin = dp(6) }
+                        )
+                        setOnClickListener {
+                            val channels = when (id) {
+                                CAT_ALL -> items
+                                "__uncategorized__" -> items.filter { it.categoryId.isNullOrEmpty() }
+                                else -> items.filter { it.categoryId == id }
+                            }
+                            showChannels(channels, name)
+                        }
+                    }.tvFocus(12)
+                    row.addView(
+                        card,
+                        lp(0, dp(72), 1f, 0).apply { rightMargin = dp(8) }
+                    )
+                }
+                if (rowCards.size == 1) {
+                    row.addView(View(this@MainActivity), lp(0, dp(72), 1f, 0))
+                }
+                gridCol.addView(row, lp(MATCH, WRAP, 0f, 0).apply { bottomMargin = dp(8) })
+            }
+        }
+
+        val backBtn = whiteCircleIcon("back", 8).apply {
+            contentDescription = "Fermer le rattrapage"
+            setOnClickListener { showSection("live") }
+        }.tvFocus(20)
+        val logo = ImageView(this@MainActivity).apply {
+            setImageResource(R.drawable.nuvex_icon)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "Nuvex"
+        }
+        val titleT = label("RATTRAPER", 20f, TEXT).apply {
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+        }
+        val searchBtn = whiteCircleIcon("search", 8).apply {
+            contentDescription = "Rechercher une catégorie"
+            setOnClickListener {
+                val input = EditText(this@MainActivity).apply {
+                    hint = "Nom de la catégorie"
+                    setPadding(dp(16), dp(12), dp(16), dp(12))
+                }
+                val d = AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Rechercher")
+                    .setView(input)
+                    .setPositiveButton("Filtrer") { _, _ ->
+                        renderCards(input.text.toString().trim())
+                    }
+                    .setNegativeButton("Annuler", null)
+                    .create()
+                d.show()
+                styleDialog(d)
+            }
+        }.tvFocus(18)
+        val moreBtn = whiteCircleIcon("more", 8).apply {
+            contentDescription = "Options du rattrapage"
+            setOnClickListener {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Rattrapage")
+                    .setItems(arrayOf("Actualiser", "Fermer")) { _, which ->
+                        if (which == 0) showCatchupCategories() else showSection("live")
+                    }
+                    .show()
+            }
+        }.tvFocus(18)
+        val topBar = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            addView(backBtn, lp(dp(40), dp(40), 0f, 0))
+            addView(logo, lp(dp(36), dp(36), 0f, 0).apply { leftMargin = dp(8) })
+            addView(titleT, lp(0, WRAP, 1f, 0).apply { leftMargin = dp(10) })
+            addView(searchBtn, lp(dp(40), dp(40), 0f, 0))
+            addView(moreBtn, lp(dp(40), dp(40), 0f, 0).apply { leftMargin = dp(4) })
+        }
+        gridCol.addView(
+            label("Chargement des catégories...", 14f, GRAY),
+            lp(MATCH, WRAP, 0f, 0)
+        )
+        val content = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(BG)
+            addView(topBar, lp(MATCH, WRAP, 0f, 0))
+            addView(
+                ScrollView(this@MainActivity).apply {
+                    addView(gridCol, ViewGroup.LayoutParams(MATCH, WRAP))
+                },
+                lp(MATCH, 0, 1f, 0)
+            )
+        }
+        setScreen(content)
+        onBack = { showSection("live") }
+
+        scope.launch {
+            val loaded = try {
+                withContext(Dispatchers.IO) {
+                    val live: List<XItem> = cacheLive ?: a.live().also { cacheLive = it }
+                    val categories: List<XCategory> = cacheLiveCats ?: try {
+                        a.liveCategories().also { cacheLiveCats = it }
+                    } catch (e: Exception) {
+                        emptyList()
+                    }
+                    live to categories
+                }
+            } catch (e: Exception) {
+                null
+            }
+            if (loaded == null) {
+                gridCol.removeAllViews()
+                gridCol.addView(
+                    label("Impossible de charger les chaînes", 14f, GRAY),
+                    lp(MATCH, WRAP, 0f, 0)
+                )
+                return@launch
+            }
+            items = loaded.first
+            if (items.isEmpty()) {
+                gridCol.removeAllViews()
+                gridCol.addView(
+                    label("Aucune chaîne disponible", 14f, GRAY),
+                    lp(MATCH, WRAP, 0f, 0)
+                )
+                return@launch
+            }
+            val names = loaded.second.associate { it.id to it.name }
+            val groups = items.groupBy { it.categoryId.orEmpty() }
+            val categoryCards = mutableListOf<Triple<String, String, Int>>()
+            groups.forEach { (id, channels) ->
+                if (id.isEmpty()) {
+                    categoryCards.add(Triple("__uncategorized__", "Sans catégorie", channels.size))
+                } else {
+                    categoryCards.add(Triple(id, names[id] ?: id, channels.size))
+                }
+            }
+            cards = listOf(Triple(CAT_ALL, "Tout", items.size)) +
+                categoryCards.sortedBy { it.second.lowercase(Locale.ROOT) }
+            renderCards()
+        }
+    }
+
     private fun showGuide(
         channelId: String?,
         channelName: String?,
-        catchupOnly: Boolean = false
+        catchupOnly: Boolean = false,
+        backAction: (() -> Unit)? = null
     ) {
         val a = api ?: return
+        fun leaveGuide() {
+            catchupJob?.cancel()
+            if (backAction != null) backAction() else showSection("live")
+        }
         val backBtn = circleIcon("back", 8).apply {
-            setOnClickListener {
-                catchupJob?.cancel()
-                showSection("live")
-            }
+            setOnClickListener { leaveGuide() }
         }.tvFocus(20)
         val titleT = TextView(this).apply {
             text = if (catchupOnly) "Rattrapage" else "Guide TV"
@@ -3742,12 +3950,9 @@ class MainActivity : AppCompatActivity() {
             addView(scroll, lp(MATCH, 0, 1f, 0).apply { setMargins(dp(8), dp(4), dp(8), dp(8)) })
         }
         setScreen(content)
-        onBack = {
-            catchupJob?.cancel()
-            showSection("live")
-        }
+        onBack = { leaveGuide() }
         channelBtn.setOnClickListener { pickChannel() }
-        if (catchupOnly) {
+        if (catchupOnly && channelId == null) {
             channelBtn.text = "Choisir une chaîne"
             listCol.addView(
                 label("Choisissez d’abord une chaîne", 13f, GRAY),
