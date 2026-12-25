@@ -1521,7 +1521,8 @@ class MainActivity : AppCompatActivity() {
             addView(right, lp(0, MATCH, 1f, 0))
             alpha = 0f
         }
-        val returnAction: (() -> Unit)? = if (currentScreenRoot?.findViewWithTag("main_rail") != null) {
+        val hasMainRail = (currentScreenRoot?.findViewWithTag("main_rail") as? LinearLayout) != null
+        val returnAction: (() -> Unit)? = if (hasMainRail) {
             { showSection(currentSectionMode) }
         } else {
             null
