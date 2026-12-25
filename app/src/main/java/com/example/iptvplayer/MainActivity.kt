@@ -2165,7 +2165,7 @@ class MainActivity : AppCompatActivity() {
         dialog.window?.decorView?.apply {
             background = round(
                 when {
-                    white -> Color.parseColor("#CCFFFFFF")
+                    white -> Color.parseColor("#33FFFFFF")
                     darkMode -> Color.parseColor("#B3303038")
                     else -> Color.parseColor("#B3F4F6FB")
                 },
@@ -2173,7 +2173,7 @@ class MainActivity : AppCompatActivity() {
             )
             clipToOutline = true
         }
-        val buttonColor = if (white) Color.DKGRAY else TEXT
+        val buttonColor = if (white) Color.WHITE else TEXT
         dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(buttonColor)
         dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(buttonColor)
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.setTextColor(buttonColor)
@@ -3490,7 +3490,7 @@ class MainActivity : AppCompatActivity() {
                     }
                     val active = position == categoryIndex
                     t.text = entries[position].second
-                    t.setTextColor(if (active) Color.WHITE else Color.parseColor("#17202B"))
+                    t.setTextColor(Color.WHITE)
                     t.background = if (active) gradientBg(10)
                     else round(Color.parseColor("#1A000000"), 10)
                     return t
@@ -3512,7 +3512,7 @@ class MainActivity : AppCompatActivity() {
                     val item = channels[position]
                     val active = item.id == liveId
                     t.text = "${channelNumbers[item.id] ?: 0}. ${item.name}"
-                    t.setTextColor(if (active) Color.WHITE else Color.parseColor("#17202B"))
+                    t.setTextColor(Color.WHITE)
                     t.background = if (active) gradientBg(10)
                     else round(Color.parseColor("#1A000000"), 10)
                     return t
@@ -3554,9 +3554,9 @@ class MainActivity : AppCompatActivity() {
             }
             fun menuColumn(title: String, list: ListView) = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                background = round(Color.parseColor("#33FFFFFF"), 12)
+                background = round(Color.parseColor("#33000000"), 12)
                 addView(
-                    label(title, 12f, Color.DKGRAY).apply {
+                    label(title, 12f, Color.WHITE).apply {
                         typeface = Typeface.DEFAULT_BOLD
                         setPadding(dp(8), dp(6), dp(8), dp(6))
                     },
@@ -3590,7 +3590,7 @@ class MainActivity : AppCompatActivity() {
             }
             val d = AlertDialog.Builder(this)
                 .setCustomTitle(
-                    label("Liste des chaînes", 20f, Color.DKGRAY).apply {
+                    label("Liste des chaînes", 20f, Color.WHITE).apply {
                         typeface = Typeface.DEFAULT_BOLD
                         setPadding(dp(16), dp(12), dp(16), dp(4))
                     }
