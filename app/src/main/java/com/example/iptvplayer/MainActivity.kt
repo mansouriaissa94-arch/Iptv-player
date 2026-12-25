@@ -2729,7 +2729,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun defaultPlayerName(): String {
         val prefs = getSharedPreferences("settings", Context.MODE_PRIVATE)
-        if (!prefs.getBoolean("externalPlayer", false)) return "Intégré (Nuvex)"
+        if (!prefs.getBoolean("externalPlayer", false)) return "ExoPlayer (Nuvex)"
         return externalPlayerDisplayName()
     }
 
@@ -2749,37 +2749,174 @@ class MainActivity : AppCompatActivity() {
         }.distinctBy { it.first }.sortedBy { it.second.lowercase(Locale.ROOT) }
     }
 
-    private fun showDefaultPlayerDialog(onSelected: () -> Unit) {
-        val apps = installedPlayerApps()
-        val packages = mutableListOf<String?>(null)
-        val names = mutableListOf("Intégré (Nuvex)")
-        apps.forEach { (pkg, name) ->
-            packages.add(pkg)
-            names.add(name)
-        }
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("Lecteur par défaut")
-            .setItems(names.toTypedArray()) { _, which ->
-                val pkg = packages[which]
-                val name = names[which]
-                val editor = getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
-                if (pkg == null) {
-                    editor.putBoolean("externalPlayer", false)
-                    editor.remove("externalPlayerPackage")
-                    editor.remove("externalPlayerName")
-                } else {
-                    editor.putBoolean("externalPlayer", true)
-                    editor.putString("externalPlayerPackage", pkg)
-                    editor.putString("externalPlayerName", name)
-                }
-                editor.apply()
-                toast("Lecteur par défaut : $name")
-                onSelected()
+    private fun openPlayerStore() {
+        val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://search?q=video%20player"))
+        val web = Intent(
+            Intent.ACTION_VIEW,
+            Uri.parse("https://play.google.com/store/search?q=video%20player&c=apps")
+        )
+        try {
+            startActivity(market)
+        } catch (e: Exception) {
+            try {
+                startActivity(web)
+            } catch (e: Exception) {
+                toast("Impossible d’ouvrir le Play Store")
             }
-            .setNegativeButton("Annuler", null)
-            .create()
-        dialog.show()
-        styleDialog(dialog)
+        }
+    }
+
+    private fun showPlayerChoicePage() {
+        val prefs = getSharedPreferences("settings", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("externalPlayer", false) &&
+            prefs.getString("externalPlayerPackage", null).isNullOrBlank()
+        ) {
+            installedPlayerApps().firstOrNull()?.let { (pkg, name) ->
+                prefs.edit()
+                    .putString("externalPlayerPackage", pkg)
+                    .putString("externalPlayerName", name)
+                    .apply()
+            }
+        }
+        val list = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(16), dp(20), dp(20))
+        }
+
+        fun addSection(title: String, marginTop: Int = 0) {
+            list.addView(
+                label(title, 12f, GRAY).apply {
+                    typeface = Typeface.DEFAULT_BOLD
+                    letterSpacing = 0.12f
+                },
+                lp(MATCH, WRAP, 0f, 0).apply {
+                    topMargin = dp(marginTop)
+                    bottomMargin = dp(8)
+                }
+            )
+        }
+
+        fun addPlayerRow(
+            title: String,
+            subtitle: String,
+            selected: Boolean,
+            iconKind: String,
+            onClick: () -> Unit
+        ) {
+            val row = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                background = round(if (selected) SELECTED_BG else CARD2, 14)
+                val badge = icon(iconKind, 8).apply {
+                    tint = if (selected) CYAN else ACCENT
+                    background = round(CARD, 14)
+                }
+                addView(badge, lp(dp(44), dp(44), 0f, 0))
+                val texts = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(
+                        label(title, 17f, TEXT).apply {
+                            typeface = Typeface.DEFAULT_BOLD
+                            maxLines = 1
+                            ellipsize = TextUtils.TruncateAt.END
+                        },
+                        lp(MATCH, WRAP, 0f, 0)
+                    )
+                    addView(
+                        label(subtitle, 13f, GRAY).apply {
+                            maxLines = 1
+                            ellipsize = TextUtils.TruncateAt.END
+                        },
+                        lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(3) }
+                    )
+                }
+                addView(texts, lp(0, WRAP, 1f, 0).apply { leftMargin = dp(12) })
+                if (selected) {
+                    addView(
+                        label("✓", 22f, CYAN),
+                        lp(WRAP, WRAP, 0f, 0).apply { leftMargin = dp(8) }
+                    )
+                }
+                setOnClickListener { onClick() }
+            }.tvFocus(18)
+            list.addView(row, lp(MATCH, WRAP, 0f, 0).apply { bottomMargin = dp(10) })
+        }
+
+        addSection("LECTEUR PAR DÉFAUT")
+        addPlayerRow(
+            defaultPlayerName(),
+            "Choisi pour toutes les lectures",
+            true,
+            "tv"
+        ) {
+            toast("Lecteur par défaut : ${defaultPlayerName()}")
+        }
+        addSection("LECTEURS DISPONIBLES", 12)
+        addPlayerRow(
+            "ExoPlayer (Nuvex)",
+            "Lecteur intégré",
+            !prefs.getBoolean("externalPlayer", false),
+            "tv"
+        ) {
+            prefs.edit()
+                .putBoolean("externalPlayer", false)
+                .remove("externalPlayerPackage")
+                .remove("externalPlayerName")
+                .apply()
+            toast("Lecteur par défaut : ExoPlayer (Nuvex)")
+            onBack?.invoke()
+        }
+        installedPlayerApps().forEach { (pkg, name) ->
+            val selected = prefs.getBoolean("externalPlayer", false) &&
+                prefs.getString("externalPlayerPackage", null) == pkg
+            addPlayerRow(name, "Application externe", selected, "tv") {
+                prefs.edit()
+                    .putBoolean("externalPlayer", true)
+                    .putString("externalPlayerPackage", pkg)
+                    .putString("externalPlayerName", name)
+                    .apply()
+                player?.pause()
+                toast("Lecteur par défaut : $name")
+                onBack?.invoke()
+            }
+        }
+        addSection("AJOUTER", 12)
+        addPlayerRow(
+            "Ajouter un lecteur",
+            "Rechercher une application vidéo sur le Play Store",
+            false,
+            "more"
+        ) {
+            openPlayerStore()
+        }
+
+        val backBtn = circleIcon("back", 8).apply {
+            contentDescription = "Fermer le choix du lecteur"
+            setOnClickListener { onBack?.invoke() }
+        }.tvFocus(20)
+        val header = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(10), dp(14), dp(6))
+            addView(backBtn, lp(dp(40), dp(40), 0f, 0))
+            addView(
+                label("Choix du lecteur", 22f, TEXT).apply { typeface = Typeface.DEFAULT_BOLD },
+                lp(0, WRAP, 1f, 0).apply { leftMargin = dp(14) }
+            )
+        }
+        val content = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(header, lp(MATCH, WRAP, 0f, 0))
+            addView(
+                ScrollView(this@MainActivity).apply {
+                    isFillViewport = true
+                    addView(list, ViewGroup.LayoutParams(MATCH, WRAP))
+                },
+                lp(MATCH, 0, 1f, 0)
+            )
+        }
+        showMainPage(content) { showSettingsDialog() }
     }
 
     private fun isMeteredNetwork(): Boolean {
@@ -3019,43 +3156,31 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        val externalPlayerPref = getSharedPreferences("settings", Context.MODE_PRIVATE)
-            .getBoolean("externalPlayer", false)
-        val playerRow = LinearLayout(this).apply {
+        val playerChoiceRow = LinearLayout(this@MainActivity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-        }
-        playerRow.addView(
-            label("Lecteur vidéo", 13f, GRAY),
-            lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(10) }
-        )
-        playerRow.addView(
-            settingChip("Intégré", !externalPlayerPref) {
-                getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
-                    .putBoolean("externalPlayer", false).apply()
-                toast("Lecteur intégré activé")
-                onRefresh()
-            },
-            lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(8) }
-        )
-        playerRow.addView(
-            settingChip("Application externe", externalPlayerPref) {
-                getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
-                    .putBoolean("externalPlayer", true).apply()
-                player?.pause()
-                toast("Prochaine lecture avec une application externe")
-                onRefresh()
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = round(CARD2, 14)
+            val texts = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(
+                    label("Choix du lecteur", 16f, TEXT).apply {
+                        typeface = Typeface.DEFAULT_BOLD
+                    },
+                    lp(MATCH, WRAP, 0f, 0)
+                )
+                addView(
+                    label(defaultPlayerName(), 13f, GRAY),
+                    lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(3) }
+                )
             }
-        )
-        playerRow.addView(
-            label(externalPlayerDisplayName(), 13f, TEXT_SECONDARY),
-            lp(WRAP, WRAP, 0f, 0).apply { leftMargin = dp(10) }
-        )
-
-        val defaultPlayerBtn = button("Choisir le lecteur par défaut")
-        defaultPlayerBtn.setOnClickListener {
-            showDefaultPlayerDialog { onRefresh() }
-        }
+            addView(texts, lp(0, WRAP, 1f, 0))
+            addView(
+                label("›", 24f, GRAY),
+                lp(WRAP, WRAP, 0f, 0).apply { leftMargin = dp(8) }
+            )
+            setOnClickListener { showPlayerChoicePage() }
+        }.tvFocus(18)
 
         val dataCheck = CheckBox(this).apply {
             text = "Économiser les données (réseau mobile)"
@@ -3120,12 +3245,8 @@ class MainActivity : AppCompatActivity() {
             )
             addView(card(modeRow), lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(12) })
             addView(
-                card(HorizontalScrollView(this@MainActivity).apply { addView(playerRow) }),
+                card(playerChoiceRow),
                 lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(12) }
-            )
-            addView(
-                defaultPlayerBtn,
-                lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(8) }
             )
             addView(card(dataCheck), lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(16) })
             addView(exportBtn, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(16) })
@@ -3137,10 +3258,6 @@ class MainActivity : AppCompatActivity() {
                     12f, GRAY
                 ),
                 lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(8) }
-            )
-            addView(
-                label("Lecteur par défaut : ${defaultPlayerName()}", 13f, TEXT_SECONDARY),
-                lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(12) }
             )
         }
         return box
