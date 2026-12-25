@@ -1467,7 +1467,8 @@ class MainActivity : AppCompatActivity() {
                 nameField.text.toString(),
                 server.text.toString(),
                 user.text.toString(),
-                pass.text.toString()
+                pass.text.toString(),
+                useCachedLists = false
             )
         }
         val importBtn = button("Importer une playlist M3U / EPG")
@@ -1675,6 +1676,7 @@ class MainActivity : AppCompatActivity() {
         val listCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
         fun removeAccount(acc: Account) {
+            ListCache.clear(this@MainActivity, acc.key)
             val remaining = loadAccounts().filter { it.key != acc.key }
             saveAccounts(remaining)
             if (currentAccountKey() == acc.key) {
@@ -2003,7 +2005,32 @@ class MainActivity : AppCompatActivity() {
         showMainPage(content, onDone)
     }
 
-    private fun connect(name: String, server: String, user: String, pass: String) {
+    private fun restoreCatalogCache(accountKey: String) {
+        cacheVodCats = ListCache.readCategories(this, accountKey, "vod")
+        cacheSeriesCats = ListCache.readCategories(this, accountKey, "series")
+        cacheVod = ListCache.readItems(this, accountKey, "vod")
+        cacheSeries = ListCache.readItems(this, accountKey, "series")
+    }
+
+    private fun persistCatalogItems(mode: String, items: List<XItem>) {
+        if ((mode != "vod" && mode != "series") || api !is XtreamApi) return
+        val accountKey = currentAccountKey() ?: return
+        ListCache.writeItems(this, accountKey, mode, items)
+    }
+
+    private fun persistCatalogCategories(mode: String, categories: List<XCategory>) {
+        if ((mode != "vod" && mode != "series") || api !is XtreamApi) return
+        val accountKey = currentAccountKey() ?: return
+        ListCache.writeCategories(this, accountKey, mode, categories)
+    }
+
+    private fun connect(
+        name: String,
+        server: String,
+        user: String,
+        pass: String,
+        useCachedLists: Boolean = true
+    ) {
         if (server.isBlank() || user.isBlank() || pass.isBlank()) {
             toast("Remplissez le serveur, l'utilisateur et le mot de passe")
             return
@@ -2039,6 +2066,13 @@ class MainActivity : AppCompatActivity() {
                     cacheInfo.clear()
                     globalApis.clear()
                     globalListsCache.clear()
+                    if (a is XtreamApi) {
+                        if (useCachedLists) {
+                            withContext(Dispatchers.IO) { restoreCatalogCache(acc.key) }
+                        } else {
+                            ListCache.clear(this@MainActivity, acc.key)
+                        }
+                    }
                     if (pendingOpenAfterConnect != null) {
                         consumePendingOpen()
                     } else if (pendingChannelId != null) {
@@ -2055,9 +2089,9 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun connectAccount(acc: Account) {
+    private fun connectAccount(acc: Account, useCachedLists: Boolean = true) {
         if (acc.type == "local") connectLocal(acc)
-        else connect(acc.name, acc.server, acc.user, acc.pass)
+        else connect(acc.name, acc.server, acc.user, acc.pass, useCachedLists)
     }
 
     private fun connectLocal(acc: Account) {
@@ -2181,6 +2215,7 @@ class MainActivity : AppCompatActivity() {
                 it.readText()
             } ?: throw Exception("Fichier illisible")
             BackupManager.import(this, json)
+            ListCache.clearAll(this)
             toast("Sauvegarde importée")
             globalApis.clear()
             globalListsCache.clear()
@@ -2189,7 +2224,7 @@ class MainActivity : AppCompatActivity() {
             applyTheme(theme)
             val accs = loadAccounts()
             val current = accs.firstOrNull { it.key == currentAccountKey() } ?: accs.firstOrNull()
-            if (current != null) connectAccount(current) else showLogin(false)
+            if (current != null) connectAccount(current, useCachedLists = false) else showLogin(false)
         } catch (e: Exception) {
             toast("Erreur : ${e.message ?: "import impossible"}")
         }
@@ -6648,6 +6683,17 @@ class MainActivity : AppCompatActivity() {
             "vod" -> cacheVod
             else -> cacheSeries
         }
+        val catalogCacheAccount = currentAccountKey()?.takeIf {
+            a is XtreamApi && (mode == "vod" || mode == "series")
+        }
+        val refreshCategories = cachedCats == null || (
+            catalogCacheAccount != null &&
+                !ListCache.isFresh(this, catalogCacheAccount, mode, "categories")
+            )
+        val refreshItems = cachedItems == null || (
+            catalogCacheAccount != null &&
+                !ListCache.isFresh(this, catalogCacheAccount, mode, "items")
+            )
         val baseEntries = listOf(
             CAT_FAV to tr("⭐ Favoris"), CAT_RECENT to tr("🕒 Récents"),
             CAT_ALL to tr("Tout")
@@ -6687,17 +6733,23 @@ class MainActivity : AppCompatActivity() {
             focusList()
             playPendingCatchup()
         }
-        if (cachedCats != null && cachedItems != null) return
+        if (cachedCats != null && cachedItems != null && !refreshCategories && !refreshItems) return
 
-        toast("Chargement...")
-        if (cachedCats == null) {
+        if (cachedCats == null || cachedItems == null) toast("Chargement...")
+        if (refreshCategories) {
             scope.launch {
                 try {
                     val categories = withContext(Dispatchers.IO) {
                         when (mode) {
                             "live" -> a.liveCategories().also { cacheLiveCats = it }
-                            "vod" -> a.vodCategories().also { cacheVodCats = it }
-                            else -> a.seriesCategories().also { cacheSeriesCats = it }
+                            "vod" -> a.vodCategories().also {
+                                cacheVodCats = it
+                                persistCatalogCategories("vod", it)
+                            }
+                            else -> a.seriesCategories().also {
+                                cacheSeriesCats = it
+                                persistCatalogCategories("series", it)
+                            }
                         }
                     }
                     entries = baseEntries + categories.map { it.id to it.name }
@@ -6707,14 +6759,20 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-        if (cachedItems == null) {
+        if (refreshItems) {
             scope.launch {
                 try {
                     val items = withContext(Dispatchers.IO) {
                         when (mode) {
                             "live" -> a.live().also { cacheLive = it }
-                            "vod" -> a.vod().also { cacheVod = it }
-                            else -> a.series().also { cacheSeries = it }
+                            "vod" -> a.vod().also {
+                                cacheVod = it
+                                persistCatalogItems("vod", it)
+                            }
+                            else -> a.series().also {
+                                cacheSeries = it
+                                persistCatalogItems("series", it)
+                            }
                         }
                     }
                     all = items
