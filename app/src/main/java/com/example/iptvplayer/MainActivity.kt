@@ -3765,7 +3765,6 @@ class MainActivity : AppCompatActivity() {
             itemsView.visibility = if (on) View.GONE else View.VISIBLE
             epgPanel?.visibility = if (on) View.GONE else View.VISIBLE
             fsButton.text = if (on) "✕" else "⛶"
-            liveAspectBtn.visibility = View.VISIBLE
             fsButton.visibility = View.VISIBLE
             channelListBtn.visibility = if (on) View.VISIBLE else View.GONE
             if (on) {
@@ -4856,8 +4855,9 @@ class MainActivity : AppCompatActivity() {
         }
         livePv?.setControllerVisibilityListener(
             PlayerView.ControllerVisibilityListener { visibility ->
-                val show = visibility == View.VISIBLE || !fullscreen
-                liveAspectBtn.visibility = if (show) View.VISIBLE else View.GONE
+                val controllerVisible = visibility == View.VISIBLE
+                liveAspectBtn.visibility = if (controllerVisible) View.VISIBLE else View.GONE
+                val show = controllerVisible || !fullscreen
                 fsButton.visibility = if (show) View.VISIBLE else View.GONE
                 channelListBtn.visibility = if (fullscreen && show) View.VISIBLE else View.GONE
                 liveTrackBtn?.visibility = if (show) View.VISIBLE else View.GONE
