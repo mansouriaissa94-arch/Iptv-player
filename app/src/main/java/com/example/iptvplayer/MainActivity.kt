@@ -2154,7 +2154,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showMainMenu(mode: String) {
-        var dialog: AlertDialog? = null
         val items = listOf(
             Triple("🔍", "Recherche globale") { showGlobalSearch { showSection(mode) } },
             Triple("👥", "Comptes IPTV") { showAccounts { showSection(mode) } },
@@ -2174,7 +2173,6 @@ class MainActivity : AppCompatActivity() {
                 setPadding(dp(16), dp(14), dp(16), dp(14))
                 background = round(CARD, 10)
                 setOnClickListener {
-                    dialog?.dismiss()
                     action()
                 }
             }.tvFocus(10)
@@ -2185,7 +2183,8 @@ class MainActivity : AppCompatActivity() {
             .setView(ScrollView(this).apply { isFillViewport = true; addView(col) })
             .setNegativeButton("Fermer", null)
             .create()
-        dialog = d
+        d.setCancelable(true)
+        d.setCanceledOnTouchOutside(true)
         d.show()
     }
 
@@ -2386,7 +2385,6 @@ class MainActivity : AppCompatActivity() {
         val values = arrayOf("nuvex", "ocean", "sunset", "forest", "noir", "violet", "rubis")
         val current = getSharedPreferences("theme", Context.MODE_PRIVATE)
             .getString("name", "nuvex") ?: "nuvex"
-        var dialog: AlertDialog? = null
         val themeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         values.forEachIndexed { i, v ->
             val selected = v == current
@@ -2398,7 +2396,6 @@ class MainActivity : AppCompatActivity() {
                 background = if (selected) gradientBg(18) else outline(CARD, 18)
                 setPadding(dp(10), dp(8), dp(10), dp(8))
                 setOnClickListener {
-                    dialog?.dismiss()
                     getSharedPreferences("theme", Context.MODE_PRIVATE).edit()
                         .putString("name", v).apply()
                     applyTheme(v)
@@ -2431,7 +2428,6 @@ class MainActivity : AppCompatActivity() {
                 setPadding(dp(3), dp(3), dp(3), dp(3))
                 addView(swatch, lp(dp(32), dp(32), 0f, 0))
                 setOnClickListener {
-                    dialog?.dismiss()
                     val e = getSharedPreferences("theme", Context.MODE_PRIVATE).edit()
                     if (hex == null) e.remove("accent") else e.putString("accent", hex)
                     e.apply()
@@ -2453,7 +2449,6 @@ class MainActivity : AppCompatActivity() {
             background = if (selected) gradientBg(18) else outline(CARD, 18)
             setPadding(dp(16), dp(8), dp(16), dp(8))
             setOnClickListener {
-                dialog?.dismiss()
                 onClick()
             }
         }.tvFocus(18)
@@ -2581,12 +2576,10 @@ class MainActivity : AppCompatActivity() {
         }
         val exportBtn = button("Exporter une sauvegarde")
         exportBtn.setOnClickListener {
-            dialog?.dismiss()
             exportPicker.launch("nuvex-sauvegarde.json")
         }
         val importBtn = button("Importer une sauvegarde")
         importBtn.setOnClickListener {
-            dialog?.dismiss()
             importPicker.launch(arrayOf("*/*"))
         }
         val box = LinearLayout(this).apply {
@@ -2632,7 +2625,8 @@ class MainActivity : AppCompatActivity() {
             .setView(ScrollView(this).apply { addView(box) })
             .setNegativeButton("Fermer", null)
             .create()
-        dialog = d
+        d.setCancelable(true)
+        d.setCanceledOnTouchOutside(true)
         d.show()
     }
 
