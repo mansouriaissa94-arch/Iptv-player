@@ -4849,13 +4849,15 @@ class MainActivity : AppCompatActivity() {
             livePv?.resizeMode = liveModes[liveModeIndex].first
             toast(liveModes[liveModeIndex].second)
         }
-        livePv?.setControllerVisibilityListener { visibility ->
-            val show = visibility == View.VISIBLE || !fullscreen
-            liveAspectBtn.visibility = if (show) View.VISIBLE else View.GONE
-            fsButton.visibility = if (show) View.VISIBLE else View.GONE
-            channelListBtn.visibility = if (fullscreen && show) View.VISIBLE else View.GONE
-            liveTrackBtn?.visibility = if (show) View.VISIBLE else View.GONE
-        }
+        livePv?.setControllerVisibilityListener(
+            PlayerView.ControllerVisibilityListener { visibility ->
+                val show = visibility == View.VISIBLE || !fullscreen
+                liveAspectBtn.visibility = if (show) View.VISIBLE else View.GONE
+                fsButton.visibility = if (show) View.VISIBLE else View.GONE
+                channelListBtn.visibility = if (fullscreen && show) View.VISIBLE else View.GONE
+                liveTrackBtn?.visibility = if (show) View.VISIBLE else View.GONE
+            }
+        )
         search.doAfterTextChanged { refresh() }
 
         itemsView.setOnScrollListener(object : AbsListView.OnScrollListener {
