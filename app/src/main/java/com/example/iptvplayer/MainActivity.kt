@@ -2509,6 +2509,9 @@ class MainActivity : AppCompatActivity() {
         addRow("tv", "Choix du lecteur", defaultPlayerName()) {
             showPlayerChoicePage()
         }
+        addRow("list", "Format de flux", "MPEG-TS (.ts) / HLS (.m3u8)") {
+            showStreamFormatPage()
+        }
         col.addView(
             View(this).apply { setBackgroundColor(LINE) },
             lp(MATCH, dp(1), 0f, 0).apply {
@@ -2810,6 +2813,16 @@ class MainActivity : AppCompatActivity() {
         return externalPlayerDisplayName()
     }
 
+    private fun streamFormat(): String =
+        getSharedPreferences("settings", Context.MODE_PRIVATE)
+            .getString("streamFormat", "hls") ?: "hls"
+
+    private fun streamUrl(api: TvApi, id: String): String {
+        val url = api.liveUrl(id)
+        if (api !is XtreamApi || streamFormat() != "mpegts") return url
+        return if (url.endsWith(".m3u8")) url.removeSuffix(".m3u8") + ".ts" else url
+    }
+
     private fun installedPlayerApps(): List<Pair<String, String>> {
         val probe = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(Uri.parse("http://localhost/video.mp4"), "video/*")
@@ -2841,6 +2854,91 @@ class MainActivity : AppCompatActivity() {
                 toast("Impossible d’ouvrir le Play Store")
             }
         }
+    }
+
+    private fun showStreamFormatPage() {
+        val prefs = getSharedPreferences("settings", Context.MODE_PRIVATE)
+        val list = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(16), dp(20), dp(20))
+        }
+        var renderFormats: (() -> Unit)? = null
+        renderFormats = {
+            list.removeAllViews()
+            list.addView(
+                label("Format utilisé pour les chaînes Xtream Codes", 13f, GRAY),
+                lp(MATCH, WRAP, 0f, 0).apply { bottomMargin = dp(12) }
+            )
+            listOf(
+                "MPEG-TS (.ts)" to "mpegts",
+                "HLS (.m3u8)" to "hls"
+            ).forEach { (title, value) ->
+                val selected = streamFormat() == value
+                val row = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(14), dp(12), dp(14), dp(12))
+                    background = round(if (selected) SELECTED_BG else CARD2, 14)
+                    val badge = icon("list", 8).apply {
+                        tint = if (selected) CYAN else ACCENT
+                        background = round(CARD, 14)
+                    }
+                    addView(badge, lp(dp(44), dp(44), 0f, 0))
+                    val texts = LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        addView(
+                            label(title, 17f, TEXT).apply { typeface = Typeface.DEFAULT_BOLD },
+                            lp(MATCH, WRAP, 0f, 0)
+                        )
+                        addView(
+                            label(if (value == "mpegts") "Flux MPEG-TS" else "Flux HLS", 13f, GRAY),
+                            lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(3) }
+                        )
+                    }
+                    addView(texts, lp(0, WRAP, 1f, 0).apply { leftMargin = dp(12) })
+                    if (selected) {
+                        addView(
+                            label("✓", 22f, CYAN),
+                            lp(WRAP, WRAP, 0f, 0).apply { leftMargin = dp(8) }
+                        )
+                    }
+                    setOnClickListener {
+                        prefs.edit().putString("streamFormat", value).apply()
+                        toast("Format de flux : $title")
+                        renderFormats?.invoke()
+                    }
+                }.tvFocus(18)
+                list.addView(row, lp(MATCH, WRAP, 0f, 0).apply { bottomMargin = dp(10) })
+            }
+        }
+        renderFormats?.invoke()
+
+        val backBtn = circleIcon("back", 8).apply {
+            contentDescription = "Fermer le format de flux"
+            setOnClickListener { onBack?.invoke() }
+        }.tvFocus(20)
+        val header = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(10), dp(14), dp(6))
+            addView(backBtn, lp(dp(40), dp(40), 0f, 0))
+            addView(
+                label("Format de flux", 22f, TEXT).apply { typeface = Typeface.DEFAULT_BOLD },
+                lp(0, WRAP, 1f, 0).apply { leftMargin = dp(14) }
+            )
+        }
+        val content = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(header, lp(MATCH, WRAP, 0f, 0))
+            addView(
+                ScrollView(this@MainActivity).apply {
+                    isFillViewport = true
+                    addView(list, ViewGroup.LayoutParams(MATCH, WRAP))
+                },
+                lp(MATCH, 0, 1f, 0)
+            )
+        }
+        showMainPage(content) { showSection(currentSectionMode) }
     }
 
     private fun showPlayerChoicePage() {
@@ -3645,7 +3743,7 @@ class MainActivity : AppCompatActivity() {
             currentChannels[side] = item
             channelButtons[side]?.text = item.name
             val p = players[side]
-            p.setMediaItem(MediaItem.fromUri(a.liveUrl(item.id)))
+            p.setMediaItem(MediaItem.fromUri(streamUrl(a, item.id)))
             p.prepare()
             p.play()
         }
@@ -3742,7 +3840,7 @@ class MainActivity : AppCompatActivity() {
         }
         for (side in 0..1) {
             val item = currentChannels[side]
-            players[side].setMediaItem(MediaItem.fromUri(a.liveUrl(item.id)))
+            players[side].setMediaItem(MediaItem.fromUri(streamUrl(a, item.id)))
             players[side].prepare()
             players[side].play()
         }
@@ -4189,7 +4287,7 @@ class MainActivity : AppCompatActivity() {
             liveId = item.id
             liveIndex = pos
             addRecent("live:${item.id}")
-            play(a.liveUrl(item.id), null)
+            play(streamUrl(a, item.id), null)
             loadEpg(item)
             itemsView.setSelection(pos)
             fullscreenTitle?.text = "$n - ${item.name}"
@@ -4853,7 +4951,7 @@ class MainActivity : AppCompatActivity() {
             liveIndex = n
             liveId = ch.id
             addRecent("live:${ch.id}")
-            play(a.liveUrl(ch.id), null)
+            play(streamUrl(a, ch.id), null)
             loadEpg(ch)
             itemsView.setSelection(n)
             updateLiveFullscreenTitle()
@@ -6045,7 +6143,7 @@ class MainActivity : AppCompatActivity() {
                         liveId = item.id
                         liveIndex = pos
                         addRecent("live:${item.id}")
-                        play(a.liveUrl(item.id), null)
+                        play(streamUrl(a, item.id), null)
                         loadEpg(item)
                         updateLiveFullscreenTitle()
                         resetLiveFullscreenHideTimer()
