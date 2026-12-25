@@ -61,6 +61,9 @@ class XtreamApi(
         if (it.startsWith("http")) it else "http://$it"
     }
 
+    var expiration: String? = null
+        private set
+
     private fun get(action: String = "", extra: String = ""): String {
         var url = "$base/player_api.php?username=$user&password=$pass"
         if (action.isNotEmpty()) url += "&action=$action"
@@ -74,6 +77,9 @@ class XtreamApi(
     override fun login(): Boolean {
         val json = JSONObject(get())
         val info = json.optJSONObject("user_info") ?: return false
+        expiration = listOf("expire", "expire_date", "expiry", "expiration")
+            .map { info.optString(it).trim() }
+            .firstOrNull { it.isNotEmpty() && it != "null" }
         return info.optString("auth") == "1"
     }
 

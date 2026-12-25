@@ -375,7 +375,10 @@ object AppLocalization {
         "Épisode" to "Episode",
         "Film" to "Movie",
         "Série" to "Series",
-        "TV" to "TV"
+        "TV" to "TV",
+        "Expiration" to "Expiration",
+        "Expiration inconnue" to "Expiration unknown",
+        "Jamais" to "Never"
     )
 
     private val arabic = mapOf(
@@ -629,6 +632,9 @@ object AppLocalization {
         "Épisode" to "حلقة",
         "Film" to "فيلم",
         "Série" to "مسلسل",
-        "TV" to "تلفزيون"
+        "TV" to "تلفزيون",
+        "Expiration" to "تاريخ الانتهاء",
+        "Expiration inconnue" to "تاريخ الانتهاء غير معروف",
+        "Jamais" to "دون expiration"
     )
 }

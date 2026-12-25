@@ -1584,7 +1584,8 @@ class MainActivity : AppCompatActivity() {
         val pass: String,
         val type: String = "xtream",
         val path: String = "",
-        val epgPath: String = ""
+        val epgPath: String = "",
+        val expiration: String? = null
     ) {
         val key: String get() = if (type == "local") "local:$path" else "$user@$server"
     }
@@ -1601,7 +1602,8 @@ class MainActivity : AppCompatActivity() {
                         o.optString("name"), o.optString("server"),
                         o.optString("user"), o.optString("pass"),
                         o.optString("type", "xtream"),
-                        o.optString("path"), o.optString("epgPath")
+                        o.optString("path"), o.optString("epgPath"),
+                        o.optString("expiration").takeIf { it.isNotBlank() && it != "null" }
                     )
                     if (a.type == "local") {
                         if (a.path.isEmpty()) null else a
@@ -1636,6 +1638,7 @@ class MainActivity : AppCompatActivity() {
                     .put("type", a.type)
                     .put("path", a.path)
                     .put("epgPath", a.epgPath)
+                    .put("expiration", a.expiration)
             )
         }
         getSharedPreferences("accounts", Context.MODE_PRIVATE).edit()
@@ -1649,6 +1652,43 @@ class MainActivity : AppCompatActivity() {
         val e = getSharedPreferences("accounts", Context.MODE_PRIVATE).edit()
         if (key == null) e.remove("current") else e.putString("current", key)
         e.apply()
+    }
+
+    private fun formatExpiration(raw: String?): String? {
+        val value = raw?.trim().orEmpty()
+        if (value.isEmpty() || value.equals("null", true) || value == "-") return null
+        if (value == "0" || value.equals("never", true) ||
+            value.equals("unlimited", true) || value.equals("illimited", true) ||
+            value.equals("lifetime", true)
+        ) {
+            return tr("Jamais")
+        }
+        var date: Date? = null
+        val epoch = value.toLongOrNull()
+        if (epoch != null) {
+            date = Date(if (epoch > 100_000_000_000L) epoch else epoch * 1000L)
+        } else {
+            val patterns = listOf(
+                "yyyy-MM-dd HH:mm:ss",
+                "yyyy-MM-dd",
+                "dd/MM/yyyy HH:mm:ss",
+                "dd/MM/yyyy",
+                "yyyy-MM-dd'T'HH:mm:ss'Z'",
+                "yyyy-MM-dd'T'HH:mm:ssZ"
+            )
+            for (pattern in patterns) {
+                try {
+                    date = SimpleDateFormat(pattern, Locale.ROOT).apply {
+                        isLenient = false
+                    }.parse(value)
+                    if (date != null) break
+                } catch (_: Exception) {
+                }
+            }
+        }
+        return date?.let {
+            SimpleDateFormat("dd MMM yyyy", AppLocalization.locale(this)).format(it)
+        } ?: value
     }
 
     private fun showAccounts(onDone: () -> Unit) {
@@ -1697,6 +1737,13 @@ class MainActivity : AppCompatActivity() {
 
         accounts.forEach { acc ->
             val isCurrent = acc.key == currentKey
+            val expirationText = if (acc.type == "local") {
+                null
+            } else {
+                formatExpiration(acc.expiration)?.let {
+                    tr("Expiration") + " : " + it
+                } ?: tr("Expiration inconnue")
+            }
             val nameT = TextView(this).apply {
                 text = acc.name.ifEmpty { acc.user }
                 textSize = ts(16f)
@@ -1714,10 +1761,19 @@ class MainActivity : AppCompatActivity() {
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
             }
+            val expT = TextView(this).apply {
+                text = expirationText.orEmpty()
+                textSize = ts(12f)
+                setTextColor(if (isCurrent) CYAN else GRAY)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                visibility = if (expirationText == null) View.GONE else View.VISIBLE
+            }
             val texts = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(nameT)
                 addView(subT)
+                addView(expT)
             }
             val removeBtn = TextView(this).apply {
                 text = tr("✕")
@@ -2047,8 +2103,13 @@ class MainActivity : AppCompatActivity() {
                         .putString("user", user.trim())
                         .putString("pass", pass.trim())
                         .apply()
-                    val acc = Account(name.trim(), server.trim(), user.trim(), pass.trim())
                     val accounts = loadAccounts().toMutableList()
+                    val accountKey = "${user.trim()}@${server.trim()}"
+                    val previousExpiration = accounts.firstOrNull { it.key == accountKey }?.expiration
+                    val acc = Account(
+                        name.trim(), server.trim(), user.trim(), pass.trim(),
+                        expiration = a.expiration ?: previousExpiration
+                    )
                     val idx = accounts.indexOfFirst { it.key == acc.key }
                     if (idx >= 0) accounts[idx] = acc else accounts.add(acc)
                     saveAccounts(accounts)
