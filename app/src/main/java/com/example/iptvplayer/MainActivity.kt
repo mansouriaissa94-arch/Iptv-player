@@ -2457,8 +2457,11 @@ class MainActivity : AppCompatActivity() {
             showProfiles { showSection(mode) }
         }
         addGroup("APPLICATION", 12)
-        addRow("gear", "Réglages", "Thème, lecteur et affichage") {
+        addRow("gear", "Réglages", "Thème et affichage") {
             showSettingsDialog()
+        }
+        addRow("tv", "Choix du lecteur", defaultPlayerName()) {
+            showPlayerChoicePage()
         }
         col.addView(
             View(this).apply { setBackgroundColor(LINE) },
@@ -2916,7 +2919,7 @@ class MainActivity : AppCompatActivity() {
                 lp(MATCH, 0, 1f, 0)
             )
         }
-        showMainPage(content) { showSettingsDialog() }
+        showMainPage(content) { showSection(currentSectionMode) }
     }
 
     private fun isMeteredNetwork(): Boolean {
@@ -3156,32 +3159,6 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        val playerChoiceRow = LinearLayout(this@MainActivity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = round(CARD2, 14)
-            val texts = LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(
-                    label("Choix du lecteur", 16f, TEXT).apply {
-                        typeface = Typeface.DEFAULT_BOLD
-                    },
-                    lp(MATCH, WRAP, 0f, 0)
-                )
-                addView(
-                    label(defaultPlayerName(), 13f, GRAY),
-                    lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(3) }
-                )
-            }
-            addView(texts, lp(0, WRAP, 1f, 0))
-            addView(
-                label("›", 24f, GRAY),
-                lp(WRAP, WRAP, 0f, 0).apply { leftMargin = dp(8) }
-            )
-            setOnClickListener { showPlayerChoicePage() }
-        }.tvFocus(18)
-
         val dataCheck = CheckBox(this).apply {
             text = "Économiser les données (réseau mobile)"
             textSize = ts(14f)
@@ -3244,10 +3221,6 @@ class MainActivity : AppCompatActivity() {
                 lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(12) }
             )
             addView(card(modeRow), lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(12) })
-            addView(
-                card(playerChoiceRow),
-                lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(12) }
-            )
             addView(card(dataCheck), lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(16) })
             addView(exportBtn, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(16) })
             addView(importBtn, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(8) })
