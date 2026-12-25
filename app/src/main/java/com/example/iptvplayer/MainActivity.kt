@@ -3194,6 +3194,15 @@ class MainActivity : AppCompatActivity() {
             background = round(Color.parseColor("#99000000"), 8)
             setPadding(dp(12), dp(6), dp(12), dp(6))
         }.tvFocus(8)
+        val channelListBtn = TextView(this).apply {
+            text = "☰"
+            textSize = ts(20f)
+            setTextColor(Color.WHITE)
+            background = round(Color.parseColor("#99000000"), 8)
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            contentDescription = "Liste des chaînes"
+            visibility = View.GONE
+        }.tvFocus(8)
         val livePv: PlayerView? = if (live) PlayerView(this).apply {
             player = this@MainActivity.player
             setBackgroundColor(Color.BLACK)
@@ -3205,6 +3214,12 @@ class MainActivity : AppCompatActivity() {
                 addView(
                     fsButton,
                     FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply {
+                        setMargins(dp(8), dp(8), dp(8), dp(8))
+                    }
+                )
+                addView(
+                    channelListBtn,
+                    FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START).apply {
                         setMargins(dp(8), dp(8), dp(8), dp(8))
                     }
                 )
@@ -3437,6 +3452,24 @@ class MainActivity : AppCompatActivity() {
             toast(item.name)
         }
 
+        fun showChannelList() {
+            if (all.isEmpty()) {
+                toast("Aucune chaîne disponible")
+                return
+            }
+            val d = AlertDialog.Builder(this)
+                .setTitle("Liste des chaînes")
+                .setItems(
+                    all.mapIndexed { index, item -> "${index + 1}. ${item.name}" }.toTypedArray()
+                ) { _, which ->
+                    goToChannelNumber(which + 1)
+                }
+                .setNegativeButton("Fermer", null)
+                .create()
+            d.show()
+            styleDialog(d)
+        }
+
         fun showChannelNumberDialog() {
             val input = EditText(this).apply {
                 hint = "Numéro de chaîne"
@@ -3548,6 +3581,7 @@ class MainActivity : AppCompatActivity() {
             itemsView.visibility = if (on) View.GONE else View.VISIBLE
             epgPanel?.visibility = if (on) View.GONE else View.VISIBLE
             fsButton.text = if (on) "✕" else "⛶"
+            channelListBtn.visibility = if (on) View.VISIBLE else View.GONE
             liveTrackBtn?.visibility = if (on) View.GONE else View.VISIBLE
         }
 
@@ -4573,6 +4607,7 @@ class MainActivity : AppCompatActivity() {
 
         sectionBack = { goBack() }
         fsButton.setOnClickListener { setFullscreen(!fullscreen) }
+        channelListBtn.setOnClickListener { showChannelList() }
         search.doAfterTextChanged { refresh() }
 
         itemsView.setOnScrollListener(object : AbsListView.OnScrollListener {
