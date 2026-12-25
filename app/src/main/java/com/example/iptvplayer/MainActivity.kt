@@ -71,6 +71,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.widget.doAfterTextChanged
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
@@ -115,6 +116,7 @@ class MainActivity : AppCompatActivity() {
 
     private val scope: CoroutineScope = MainScope()
     private var player: ExoPlayer? = null
+    private var multiPlayers: List<ExoPlayer>? = null
     private var api: TvApi? = null
     private var currentSectionMode = "vod"
     private var kidsUnlocked = false
@@ -1145,6 +1147,8 @@ class MainActivity : AppCompatActivity() {
         saveProgress()
         currentKey = null
         player?.stop()
+        multiPlayers?.forEach { it.release() }
+        multiPlayers = null
     }
 
     // ---------- Adaptateur des affiches et des chaînes ----------
@@ -3353,6 +3357,174 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun showMultiScreen(initialChannelId: String? = null) {
+        val a = api ?: return
+        if (multiPlayers != null) return
+        val channels = cacheLive.orEmpty()
+        if (channels.isEmpty()) {
+            toast("Chaînes indisponibles : ouvre d’abord la TV en direct")
+            return
+        }
+        val previousFrame = currentScreenRoot ?: return
+        val previousBack = onBack
+        val previousKeyHandler = keyHandler
+        val resume = player?.playWhenReady == true
+        saveProgress()
+        player?.pause()
+
+        val firstIndex = channels.indexOfFirst { it.id == initialChannelId }.coerceAtLeast(0)
+        val secondIndex = if (channels.size > 1) (firstIndex + 1) % channels.size else 0
+        val currentChannels = arrayOf(channels[firstIndex], channels[secondIndex])
+        val audioAttrs = AudioAttributes.Builder()
+            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+            .build()
+        val players = List(2) {
+            ExoPlayer.Builder(this@MainActivity)
+                .setAudioAttributes(audioAttrs, false)
+                .build()
+        }
+        multiPlayers = players
+        players[0].volume = 1f
+        players[1].volume = 0f
+        var closed = false
+
+        fun closeMulti() {
+            if (closed) return
+            closed = true
+            players.forEach { it.release() }
+            multiPlayers = null
+            setContentView(previousFrame)
+            currentScreenRoot = previousFrame
+            ensurePill(previousFrame)
+            onBack = previousBack
+            keyHandler = previousKeyHandler
+            ViewCompat.requestApplyInsets(previousFrame)
+            if (resume) player?.play()
+        }
+
+        val channelButtons = arrayOfNulls<TextView>(2)
+        val soundButtons = arrayOfNulls<TextView>(2)
+
+        fun selectChannel(side: Int, item: XItem) {
+            currentChannels[side] = item
+            channelButtons[side]?.text = item.name
+            val p = players[side]
+            p.setMediaItem(MediaItem.fromUri(a.liveUrl(item.id)))
+            p.prepare()
+            p.play()
+        }
+
+        fun pickChannel(side: Int) {
+            val d = AlertDialog.Builder(this@MainActivity)
+                .setTitle("Chaîne ${side + 1}")
+                .setItems(channels.map { it.name }.toTypedArray()) { dialog, which ->
+                    selectChannel(side, channels[which])
+                    dialog.dismiss()
+                }
+                .create()
+            d.show()
+            styleDialog(d)
+        }
+
+        fun updateSoundButtons() {
+            for (side in 0..1) {
+                soundButtons[side]?.text = if (players[side].volume > 0f) "SON" else "MUET"
+            }
+        }
+
+        fun toggleAudio(side: Int) {
+            val enable = players[side].volume <= 0f
+            players[side].volume = if (enable) 1f else 0f
+            if (enable) players[1 - side].volume = 0f
+            updateSoundButtons()
+        }
+
+        val backBtn = circleIcon("back", 8).apply {
+            contentDescription = "Fermer le multi-écrans"
+            setOnClickListener { closeMulti() }
+        }.tvFocus(20)
+        val topBar = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(10), dp(14), dp(6))
+            addView(backBtn, lp(dp(40), dp(40), 0f, 0))
+            addView(
+                label("Multi-écrans", 20f, TEXT).apply { typeface = Typeface.DEFAULT_BOLD },
+                lp(WRAP, WRAP, 0f, 0).apply { leftMargin = dp(14) }
+            )
+        }
+
+        val columns = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        for (side in 0..1) {
+            val pv = PlayerView(this@MainActivity).apply {
+                player = players[side]
+                useController = true
+                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                setBackgroundColor(Color.BLACK)
+                setControllerShowTimeoutMs(3000)
+            }
+            val channelBtn = TextView(this@MainActivity).apply {
+                text = currentChannels[side].name
+                textSize = ts(14f)
+                setTextColor(Color.WHITE)
+                background = round(Color.parseColor("#99181C26"), 10)
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                setOnClickListener { pickChannel(side) }
+            }.tvFocus(10)
+            channelButtons[side] = channelBtn
+            val soundBtn = TextView(this@MainActivity).apply {
+                text = if (players[side].volume > 0f) "SON" else "MUET"
+                textSize = ts(12f)
+                setTextColor(Color.WHITE)
+                background = round(Color.parseColor("#99181C26"), 10)
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                setOnClickListener { toggleAudio(side) }
+            }.tvFocus(10)
+            soundButtons[side] = soundBtn
+            val controls = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(channelBtn, lp(0, WRAP, 1f, 0))
+                addView(soundBtn, lp(WRAP, WRAP, 0f, 0).apply { leftMargin = dp(8) })
+            }
+            val column = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(pv, lp(MATCH, 0, 1f, 0))
+                addView(controls, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(8) })
+            }
+            columns.addView(
+                column,
+                lp(0, MATCH, 1f, 0).apply {
+                    if (side == 0) rightMargin = dp(4) else leftMargin = dp(4)
+                }
+            )
+        }
+        for (side in 0..1) {
+            val item = currentChannels[side]
+            players[side].setMediaItem(MediaItem.fromUri(a.liveUrl(item.id)))
+            players[side].prepare()
+            players[side].play()
+        }
+        updateSoundButtons()
+
+        val content = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(BG)
+            addView(topBar, lp(MATCH, WRAP, 0f, 0))
+            addView(
+                columns,
+                lp(MATCH, 0, 1f, 0).apply { setMargins(dp(8), dp(8), dp(8), dp(8)) }
+            )
+        }
+        setScreen(content, Color.BLACK)
+        onBack = { closeMulti() }
+    }
+
     private fun showSection(mode: String) {
         val a = api ?: return
         if (kidsLocked() && (mode == "vod" || mode == "series")) {
@@ -5546,8 +5718,8 @@ class MainActivity : AppCompatActivity() {
             resetLiveFullscreenHideTimer()
         }
         liveFullscreenMultiBtn.setOnClickListener {
-            toast("Multi écran non disponible")
             resetLiveFullscreenHideTimer()
+            showMultiScreen(liveId)
         }
         liveMuteBtn.setOnClickListener {
             liveMuted = !liveMuted
@@ -5862,6 +6034,7 @@ class MainActivity : AppCompatActivity() {
         super.onStop()
         saveProgress()
         player?.pause()
+        multiPlayers?.forEach { it.pause() }
     }
 
     override fun onDestroy() {
@@ -5869,6 +6042,8 @@ class MainActivity : AppCompatActivity() {
         saveProgress()
         player?.release()
         player = null
+        multiPlayers?.forEach { it.release() }
+        multiPlayers = null
         scope.cancel()
     }
 }
