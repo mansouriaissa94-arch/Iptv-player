@@ -2165,7 +2165,7 @@ class MainActivity : AppCompatActivity() {
         dialog.window?.decorView?.apply {
             background = round(
                 when {
-                    white -> Color.parseColor("#B3FFFFFF")
+                    white -> Color.parseColor("#CCFFFFFF")
                     darkMode -> Color.parseColor("#B3303038")
                     else -> Color.parseColor("#B3F4F6FB")
                 },
