@@ -3208,10 +3208,28 @@ class MainActivity : AppCompatActivity() {
             contentDescription = "Liste des chaînes"
             visibility = View.GONE
         }.tvFocus(8)
+        var liveModeIndex = 0
+        val liveModes = listOf(
+            AspectRatioFrameLayout.RESIZE_MODE_FIT to "Ajusté",
+            AspectRatioFrameLayout.RESIZE_MODE_FILL to "Étiré",
+            AspectRatioFrameLayout.RESIZE_MODE_ZOOM to "Recadré"
+        )
+        val liveAspectBtn = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            background = round(Color.parseColor("#99000000"), 8)
+            contentDescription = "Format de l’écran"
+            addView(icon("aspect"), lp(dp(24), dp(24), 0f, 0))
+            addView(
+                label("Format", 14f, Color.WHITE).apply { leftMargin = dp(6) },
+                lp(WRAP, WRAP, 0f, 0)
+            )
+        }.tvFocus(8)
         val livePv: PlayerView? = if (live) PlayerView(this).apply {
             player = this@MainActivity.player
             setBackgroundColor(Color.BLACK)
-            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+            resizeMode = liveModes[liveModeIndex].first
         } else null
         val playerBox: FrameLayout? = if (livePv != null) {
             FrameLayout(this).apply {
@@ -3225,6 +3243,12 @@ class MainActivity : AppCompatActivity() {
                 addView(
                     channelListBtn,
                     FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START).apply {
+                        setMargins(dp(8), dp(8), dp(8), dp(8))
+                    }
+                )
+                addView(
+                    liveAspectBtn,
+                    FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
                         setMargins(dp(8), dp(8), dp(8), dp(8))
                     }
                 )
@@ -4810,6 +4834,11 @@ class MainActivity : AppCompatActivity() {
         sectionBack = { goBack() }
         fsButton.setOnClickListener { setFullscreen(!fullscreen) }
         channelListBtn.setOnClickListener { showChannelList() }
+        liveAspectBtn.setOnClickListener {
+            liveModeIndex = (liveModeIndex + 1) % liveModes.size
+            livePv?.resizeMode = liveModes[liveModeIndex].first
+            toast(liveModes[liveModeIndex].second)
+        }
         search.doAfterTextChanged { refresh() }
 
         itemsView.setOnScrollListener(object : AbsListView.OnScrollListener {
