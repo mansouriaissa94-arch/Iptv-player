@@ -1701,25 +1701,28 @@ class MainActivity : AppCompatActivity() {
         val missing = accounts.filter { it.type != "local" && it.expiration.isNullOrBlank() }
         if (missing.isEmpty()) return
         accountExpirationJob = scope.launch {
-            val refreshed = missing.mapNotNull { acc ->
-                try {
-                    val api = XtreamApi(
-                        acc.server,
-                        acc.user,
-                        acc.pass,
-                        connectTimeoutMs = 5_000,
-                        readTimeoutMs = 10_000,
-                        context = this@MainActivity
-                    )
-                    val loggedIn = withContext(Dispatchers.IO) { api.login() }
-                    if (!loggedIn) null else {
-                        api.expiration?.takeIf { it.isNotBlank() }?.let { acc.key to it }
+            val refreshed = coroutineScope {
+                missing.map { acc ->
+                    async(Dispatchers.IO) {
+                        try {
+                            val api = XtreamApi(
+                                acc.server,
+                                acc.user,
+                                acc.pass,
+                                connectTimeoutMs = 5_000,
+                                readTimeoutMs = 10_000,
+                                context = this@MainActivity
+                            )
+                            if (!api.login()) null else {
+                                api.expiration?.takeIf { it.isNotBlank() }?.let { acc.key to it }
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
                     }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    null
-                }
+                }.awaitAll().filterNotNull()
             }.toMap()
             if (refreshed.isEmpty()) return@launch
             val currentAccounts = loadAccounts().toMutableList()

@@ -77,19 +77,20 @@ class XtreamApi(
     override fun login(): Boolean {
         val json = JSONObject(get())
         val info = json.optJSONObject("user_info") ?: return false
-        expiration = listOf(
+        val values = listOf(
             "expire", "expire_date", "exp_date", "expiry", "expiration",
             "expiry_date", "expiration_date"
-        )
-            .map { info.opt(it) }
-            .filter { it != null && it != JSONObject.NULL }
-            .map { value ->
-                when (value) {
-                    is Number -> value.toLong().toString()
-                    else -> value.toString().trim()
-                }
-            }
-            .firstOrNull { it.isNotEmpty() && !it.equals("null", true) && it != "-" }
+        ).mapNotNull { key ->
+            val value = info.opt(key)
+            if (value == null || value == JSONObject.NULL) return@mapNotNull null
+            when (value) {
+                is Number -> value.toLong().toString()
+                else -> value.toString().trim()
+            }.takeIf { it.isNotEmpty() && !it.equals("null", true) && it != "-" }
+        }
+        val unlimitedValues = setOf("0", "never", "unlimited", "illimited", "lifetime")
+        expiration = values.firstOrNull { it.lowercase(Locale.ROOT) !in unlimitedValues }
+            ?: values.firstOrNull()
         return info.optString("auth") == "1"
     }
 
