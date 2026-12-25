@@ -4370,11 +4370,10 @@ class MainActivity : AppCompatActivity() {
                 val pv = PlayerView(this@MainActivity).apply {
                     player = players[side]
                     useController = true
-                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                     setBackgroundColor(Color.BLACK)
                     setControllerShowTimeoutMs(3000)
                 }
-                cell.addView(pv, lp(MATCH, 0, 1f, 0))
                 val channelBtn = TextView(this@MainActivity).apply {
                     text = item.name
                     textSize = ts(14f)
@@ -4401,7 +4400,16 @@ class MainActivity : AppCompatActivity() {
                     addView(channelBtn, lp(0, WRAP, 1f, 0))
                     addView(soundBtn, lp(WRAP, WRAP, 0f, 0).apply { leftMargin = dp(8) })
                 }
-                cell.addView(controls, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(4) })
+                val videoFrame = FrameLayout(this@MainActivity).apply {
+                    addView(pv, FrameLayout.LayoutParams(MATCH, MATCH))
+                    addView(
+                        controls,
+                        FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP).apply {
+                            topMargin = dp(4)
+                        }
+                    )
+                }
+                cell.addView(videoFrame, lp(MATCH, 0, 1f, 0))
             }
             return cell
         }
@@ -4413,12 +4421,12 @@ class MainActivity : AppCompatActivity() {
             cells.forEach { (side, weight) ->
                 row.addView(
                     createCell(side),
-                    lp(0, MATCH, weight, 0).apply { rightMargin = dp(4) }
+                    lp(0, MATCH, weight, 0)
                 )
             }
             layoutRoot.addView(
                 row,
-                lp(MATCH, 0, rowWeight, 0).apply { bottomMargin = dp(4) }
+                lp(MATCH, 0, rowWeight, 0)
             )
         }
 
@@ -4465,7 +4473,7 @@ class MainActivity : AppCompatActivity() {
             addView(topBar, lp(MATCH, WRAP, 0f, 0))
             addView(
                 layoutRoot,
-                lp(MATCH, 0, 1f, 0).apply { setMargins(dp(8), dp(8), dp(8), dp(8)) }
+                lp(MATCH, 0, 1f, 0)
             )
         }
         setScreen(content, Color.BLACK)
