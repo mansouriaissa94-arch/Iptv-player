@@ -3516,6 +3516,7 @@ class MainActivity : AppCompatActivity() {
             play(a.liveUrl(item.id), null)
             loadEpg(item)
             itemsView.setSelection(pos)
+            fullscreenTitle?.text = "$n - ${item.name}"
             toast(item.name)
         }
 
