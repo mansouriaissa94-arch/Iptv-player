@@ -3637,6 +3637,56 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        fun wireLiveControllerButtons() {
+            val pv = livePv ?: return
+            fun findButton(root: View, name: String): View? {
+                val stack = mutableListOf(root)
+                while (stack.isNotEmpty()) {
+                    val view = stack.removeAt(0)
+                    if (view.id != View.NO_ID) {
+                        val entry = try {
+                            resources.getResourceEntryName(view.id)
+                        } catch (e: Exception) {
+                            null
+                        }
+                        if (entry == name) return view
+                    }
+                    if (view is ViewGroup) {
+                        for (i in 0 until view.childCount) stack.add(view.getChildAt(i))
+                    }
+                }
+                return null
+            }
+            fun wire(name: String, delta: Int, fallback: () -> Unit) {
+                findButton(pv, name)?.setOnClickListener {
+                    if (fullscreen) zap(delta) else fallback()
+                }
+            }
+            wire("exo_prev", -1) {
+                this@MainActivity.player?.seekToPrevious()
+                Unit
+            }
+            wire("exo_next", 1) {
+                this@MainActivity.player?.seekToNext()
+                Unit
+            }
+            wire("exo_rew", -1) {
+                this@MainActivity.player?.let {
+                    it.seekTo((it.currentPosition - 10000).coerceAtLeast(0))
+                }
+                Unit
+            }
+            wire("exo_ffwd", 1) {
+                this@MainActivity.player?.let {
+                    val target = it.currentPosition + 10000
+                    it.seekTo(if (it.duration > 0 && target > it.duration) it.duration else target)
+                }
+                Unit
+            }
+        }
+        livePv?.viewTreeObserver?.addOnGlobalLayoutListener { wireLiveControllerButtons() }
+        livePv?.post { wireLiveControllerButtons() }
+
         fun closePlayer() {
             syncJob?.cancel()
             hideJob?.cancel()
