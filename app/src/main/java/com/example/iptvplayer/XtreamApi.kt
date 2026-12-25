@@ -38,7 +38,13 @@ data class XInfo(
     val trailer: String? = null
 )
 
-class XtreamApi(server: String, user: String, pass: String) : TvApi {
+class XtreamApi(
+    server: String,
+    user: String,
+    pass: String,
+    private val connectTimeoutMs: Int = 15_000,
+    private val readTimeoutMs: Int = 60_000
+) : TvApi {
 
     private val user = URLEncoder.encode(user.trim(), "UTF-8")
     private val pass = URLEncoder.encode(pass.trim(), "UTF-8")
@@ -52,8 +58,8 @@ class XtreamApi(server: String, user: String, pass: String) : TvApi {
         if (action.isNotEmpty()) url += "&action=$action"
         url += extra
         val conn = URL(url).openConnection() as HttpURLConnection
-        conn.connectTimeout = 15000
-        conn.readTimeout = 60000
+        conn.connectTimeout = connectTimeoutMs
+        conn.readTimeout = readTimeoutMs
         return conn.inputStream.bufferedReader().use { it.readText() }
     }
 

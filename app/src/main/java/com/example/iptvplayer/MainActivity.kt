@@ -87,11 +87,15 @@ import coil.ImageLoader
 import coil.disk.DiskCache
 import coil.load
 import coil.memory.MemoryCache
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -103,6 +107,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 class MainActivity : AppCompatActivity() {
@@ -123,11 +128,12 @@ class MainActivity : AppCompatActivity() {
     private var playerOverlay: FrameLayout? = null
     private var currentScreenRoot: FrameLayout? = null
     private var suppressMainPageDone = false
+    private var pendingMenuDone: (() -> Unit)? = null
     private var pendingChannelId: String? = null
     private var pendingOpenAfterConnect: Pair<String, String>? = null
     private var pendingSectionQuery: String? = null
-    private val globalApis = mutableMapOf<String, TvApi>()
-    private val globalListsCache = mutableMapOf<String, List<XItem>>()
+    private val globalApis = ConcurrentHashMap<String, TvApi>()
+    private val globalListsCache = ConcurrentHashMap<String, List<XItem>>()
     private var onBack: (() -> Unit)? = null
     private var currentKey: String? = null
     private var splashJob: Job? = null
@@ -721,6 +727,7 @@ class MainActivity : AppCompatActivity() {
             "tv" -> "TV en direct"
             "clapper" -> "Films"
             "reel" -> "Séries"
+            "search" -> "Recherche globale"
             else -> "Menu"
         }
         ic.background = if (selected) {
@@ -738,6 +745,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun buildRail(
         current: String,
+        onSearch: () -> Unit,
         onMenu: () -> Unit,
         go: (String) -> Unit
     ): LinearLayout {
@@ -775,6 +783,7 @@ class MainActivity : AppCompatActivity() {
             params.bottomMargin = dp(4)
             rail.addView(v, params)
         }
+        add(railButton("search", false, onSearch))
         add(railButton("tv", current == "live") { if (current != "live") go("live") })
         add(railButton("clapper", current == "vod") { if (current != "vod") go("vod") })
         add(railButton("reel", current == "series") { if (current != "series") go("series") })
@@ -954,6 +963,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(frame)
         currentScreenRoot = frame
         suppressMainPageDone = false
+        pendingMenuDone = null
         ensurePill(frame)
         ViewCompat.requestApplyInsets(frame)
     }
@@ -2169,41 +2179,67 @@ class MainActivity : AppCompatActivity() {
         val account: Account
     )
 
-    private fun globalApisFor(acc: Account): TvApi = globalApis.getOrPut(acc.key) {
-        if (acc.type == "local") {
+    private data class GlobalSearchRequest(
+        val account: Account,
+        val mode: String,
+        val label: String,
+        val fetcher: () -> List<XItem>
+    )
+
+    private fun globalApisFor(acc: Account): TvApi {
+        globalApis[acc.key]?.let { return it }
+        val created = if (acc.type == "local") {
             val f = File(acc.path)
             if (!f.isFile) throw Exception("Playlist introuvable")
             LocalM3uApi(f, acc.epgPath.takeIf { it.isNotEmpty() }?.let { File(it) })
         } else {
-            XtreamApi(acc.server, acc.user, acc.pass)
+            XtreamApi(
+                acc.server,
+                acc.user,
+                acc.pass,
+                connectTimeoutMs = 5_000,
+                readTimeoutMs = 10_000
+            )
         }
+        return globalApis.putIfAbsent(acc.key, created) ?: created
     }
 
-    private fun globalSearch(q: String): List<GlobalHit> {
-        val hits = mutableListOf<GlobalHit>()
-        for (acc in loadAccounts()) {
+    private suspend fun globalSearch(q: String): List<GlobalHit> = coroutineScope {
+        val requests = loadAccounts().flatMap { acc ->
             try {
                 val api = globalApisFor(acc)
-                val types = listOf(
-                    Triple("live", "TV", api::live),
-                    Triple("vod", "Film", api::vod),
-                    Triple("series", "Série", api::series)
+                listOf(
+                    GlobalSearchRequest(acc, "live", "TV", api::live),
+                    GlobalSearchRequest(acc, "vod", "Film", api::vod),
+                    GlobalSearchRequest(acc, "series", "Série", api::series)
                 )
-                for ((mode, label, fetcher) in types) {
-                    val cacheKey = "${acc.key}|$mode"
-                    val items = globalListsCache[cacheKey] ?: (try {
-                        fetcher().also { globalListsCache[cacheKey] = it }
-                    } catch (e: Exception) {
-                        emptyList()
-                    })
-                    items.filter { it.name.contains(q, true) }.take(15).forEach {
-                        hits.add(GlobalHit(it, mode, label, acc))
-                    }
-                }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
+                emptyList<GlobalSearchRequest>()
             }
         }
-        return hits
+        requests.map { request ->
+            async(Dispatchers.IO) {
+                try {
+                    val cacheKey = "${request.account.key}|${request.mode}"
+                    val items = globalListsCache[cacheKey] ?: try {
+                        request.fetcher().also { globalListsCache[cacheKey] = it }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        emptyList<XItem>()
+                    }
+                    items.filter { it.name.contains(q, true) }.take(15).map {
+                        GlobalHit(it, request.mode, request.label, request.account)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    emptyList<GlobalHit>()
+                }
+            }
+        }.awaitAll().flatten()
     }
 
     private fun openGlobalResult(hit: GlobalHit) {
@@ -2258,7 +2294,8 @@ class MainActivity : AppCompatActivity() {
         }
         val mainIndex = railIndex + 1
         val currentMain = parent.getChildAt(mainIndex) ?: return
-        if (currentMain.tag == "main_page" || currentMain.tag == "main_menu_page") {
+        val returnToMenu = currentMain.tag == "main_menu_page"
+        if (currentMain.tag == "main_page") {
             val close = onBack
             if (close != null) {
                 suppressMainPageDone = true
@@ -2288,7 +2325,13 @@ class MainActivity : AppCompatActivity() {
             page = null
             onBack = previousBack
             keyHandler = previousKeyHandler
-            if (!suppressMainPageDone) onDone?.invoke()
+            if (!suppressMainPageDone) {
+                if (returnToMenu) {
+                    if (onDone != null) pendingMenuDone = onDone
+                } else {
+                    onDone?.invoke()
+                }
+            }
         }
 
         page = content
@@ -2326,6 +2369,9 @@ class MainActivity : AppCompatActivity() {
             menuPage = null
             onBack = previousBack
             keyHandler = previousKeyHandler
+            val done = pendingMenuDone
+            pendingMenuDone = null
+            done?.invoke()
         }
 
         val col = LinearLayout(this).apply {
@@ -2406,10 +2452,7 @@ class MainActivity : AppCompatActivity() {
                 addView(badge, lp(dp(48), dp(48), 0f, 0))
                 addView(texts, lp(0, WRAP, 1f, 0).apply { leftMargin = dp(14) })
                 addView(arrow, lp(WRAP, WRAP, 0f, 0).apply { leftMargin = dp(8) })
-                setOnClickListener {
-                    closeMenu()
-                    action()
-                }
+                setOnClickListener { action() }
             }.tvFocus(18)
             col.addView(row, lp(MATCH, dp(76), 0f, 0).apply { bottomMargin = dp(10) })
         }
@@ -2445,10 +2488,6 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        addGroup("EXPLORER")
-        addRow("search", "Recherche globale", "Films, séries et chaînes") {
-            showGlobalSearch { showSection(mode) }
-        }
         addGroup("COMPTE", 12)
         addRow("users", "Comptes IPTV", "Gérer les sources") {
             showAccounts { showSection(mode) }
@@ -2471,6 +2510,8 @@ class MainActivity : AppCompatActivity() {
             }
         )
         addRow("exit", "Déconnexion", "", danger = true) {
+            pendingMenuDone = null
+            closeMenu()
             showLogin(false)
         }
 
@@ -2846,53 +2887,58 @@ class MainActivity : AppCompatActivity() {
             list.addView(row, lp(MATCH, WRAP, 0f, 0).apply { bottomMargin = dp(10) })
         }
 
-        addSection("LECTEUR PAR DÉFAUT")
-        addPlayerRow(
-            defaultPlayerName(),
-            "Choisi pour toutes les lectures",
-            true,
-            "tv"
-        ) {
-            toast("Lecteur par défaut : ${defaultPlayerName()}")
-        }
-        addSection("LECTEURS DISPONIBLES", 12)
-        addPlayerRow(
-            "ExoPlayer (Nuvex)",
-            "Lecteur intégré",
-            !prefs.getBoolean("externalPlayer", false),
-            "tv"
-        ) {
-            prefs.edit()
-                .putBoolean("externalPlayer", false)
-                .remove("externalPlayerPackage")
-                .remove("externalPlayerName")
-                .apply()
-            toast("Lecteur par défaut : ExoPlayer (Nuvex)")
-            onBack?.invoke()
-        }
-        installedPlayerApps().forEach { (pkg, name) ->
-            val selected = prefs.getBoolean("externalPlayer", false) &&
-                prefs.getString("externalPlayerPackage", null) == pkg
-            addPlayerRow(name, "Application externe", selected, "tv") {
+        var renderPlayers: (() -> Unit)? = null
+        renderPlayers = {
+            list.removeAllViews()
+            addSection("LECTEUR PAR DÉFAUT")
+            addPlayerRow(
+                defaultPlayerName(),
+                "Choisi pour toutes les lectures",
+                true,
+                "tv"
+            ) {
+                toast("Lecteur par défaut : ${defaultPlayerName()}")
+            }
+            addSection("LECTEURS DISPONIBLES", 12)
+            addPlayerRow(
+                "ExoPlayer (Nuvex)",
+                "Lecteur intégré",
+                !prefs.getBoolean("externalPlayer", false),
+                "tv"
+            ) {
                 prefs.edit()
-                    .putBoolean("externalPlayer", true)
-                    .putString("externalPlayerPackage", pkg)
-                    .putString("externalPlayerName", name)
+                    .putBoolean("externalPlayer", false)
+                    .remove("externalPlayerPackage")
+                    .remove("externalPlayerName")
                     .apply()
-                player?.pause()
-                toast("Lecteur par défaut : $name")
-                onBack?.invoke()
+                toast("Lecteur par défaut : ExoPlayer (Nuvex)")
+                renderPlayers?.invoke()
+            }
+            installedPlayerApps().forEach { (pkg, name) ->
+                val selected = prefs.getBoolean("externalPlayer", false) &&
+                    prefs.getString("externalPlayerPackage", null) == pkg
+                addPlayerRow(name, "Application externe", selected, "tv") {
+                    prefs.edit()
+                        .putBoolean("externalPlayer", true)
+                        .putString("externalPlayerPackage", pkg)
+                        .putString("externalPlayerName", name)
+                        .apply()
+                    player?.pause()
+                    toast("Lecteur par défaut : $name")
+                    renderPlayers?.invoke()
+                }
+            }
+            addSection("AJOUTER", 12)
+            addPlayerRow(
+                "Ajouter un lecteur",
+                "Rechercher une application vidéo sur le Play Store",
+                false,
+                "more"
+            ) {
+                openPlayerStore()
             }
         }
-        addSection("AJOUTER", 12)
-        addPlayerRow(
-            "Ajouter un lecteur",
-            "Rechercher une application vidéo sur le Play Store",
-            false,
-            "more"
-        ) {
-            openPlayerStore()
-        }
+        renderPlayers?.invoke()
 
         val backBtn = circleIcon("back", 8).apply {
             contentDescription = "Fermer le choix du lecteur"
@@ -4350,6 +4396,7 @@ class MainActivity : AppCompatActivity() {
 
         val rail = buildRail(
             mode,
+            { showGlobalSearch { showSection(mode) } },
             { showMainMenu(mode) },
             { showSection(it) }
         )
