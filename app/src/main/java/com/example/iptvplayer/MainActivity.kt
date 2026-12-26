@@ -4492,7 +4492,17 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun showMultiScreen(initialChannelId: String? = null) {
+    private fun showMultiScreenChooser(initialChannelId: String?) {
+        val counts = listOf(2, 4, 6, 8)
+        AlertDialog.Builder(this)
+            .setTitle(tr("Nombre d’écrans"))
+            .setItems(counts.map { it.toString() }.toTypedArray()) { _, which ->
+                showMultiScreen(initialChannelId, counts[which])
+            }
+            .show()
+    }
+
+    private fun showMultiScreen(initialChannelId: String? = null, count: Int = 2) {
         val a = api ?: return
         if (multiPlayers != null) return
         val channels = cacheLive.orEmpty()
@@ -4507,20 +4517,23 @@ class MainActivity : AppCompatActivity() {
         saveProgress()
         player?.pause()
 
+        val playerCount = if (count in listOf(2, 4, 6, 8)) count else 2
         val firstIndex = channels.indexOfFirst { it.id == initialChannelId }.coerceAtLeast(0)
-        val secondIndex = if (channels.size > 1) (firstIndex + 1) % channels.size else 0
-        val currentChannels = arrayOf(channels[firstIndex], channels[secondIndex])
+        val currentChannels = Array(playerCount) { index ->
+            channels[(firstIndex + index) % channels.size]
+        }
         val audioAttrs = AudioAttributes.Builder()
             .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
             .build()
-        val players = List(2) {
+        val players = List(playerCount) {
             ExoPlayer.Builder(this@MainActivity)
                 .setAudioAttributes(audioAttrs, false)
                 .build()
         }
         multiPlayers = players
-        players[0].volume = 1f
-        players[1].volume = 0f
+        players.forEachIndexed { index, player ->
+            player.volume = if (index == 0) 1f else 0f
+        }
         var closed = false
 
         fun closeMulti() {
@@ -4537,8 +4550,8 @@ class MainActivity : AppCompatActivity() {
             if (resume) player?.play()
         }
 
-        val channelButtons = arrayOfNulls<TextView>(2)
-        val soundButtons = arrayOfNulls<TextView>(2)
+        val channelButtons = arrayOfNulls<TextView>(playerCount)
+        val soundButtons = arrayOfNulls<TextView>(playerCount)
 
         fun selectChannel(side: Int, item: XItem) {
             currentChannels[side] = item
@@ -4663,15 +4676,16 @@ class MainActivity : AppCompatActivity() {
         }
 
         fun updateSoundButtons() {
-            for (side in 0..1) {
+            for (side in 0 until playerCount) {
                 soundButtons[side]?.text = tr(if (players[side].volume > 0f) "SON" else "MUET")
             }
         }
 
         fun toggleAudio(side: Int) {
             val enable = players[side].volume <= 0f
-            players[side].volume = if (enable) 1f else 0f
-            if (enable) players[1 - side].volume = 0f
+            players.forEachIndexed { index, player ->
+                player.volume = if (enable && index == side) 1f else 0f
+            }
             updateSoundButtons()
         }
 
@@ -4690,11 +4704,18 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        val columns = LinearLayout(this@MainActivity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
+        val landscape = resources.displayMetrics.widthPixels >= resources.displayMetrics.heightPixels
+        val columnCount = when (playerCount) {
+            6 -> if (landscape) 3 else 2
+            8 -> if (landscape) 4 else 2
+            else -> 2
         }
-        for (side in 0..1) {
+        val rowCount = (playerCount + columnCount - 1) / columnCount
+        val grid = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        fun playerColumn(side: Int): LinearLayout {
             val pv = PlayerView(this@MainActivity).apply {
                 player = players[side]
                 useController = true
@@ -4728,19 +4749,34 @@ class MainActivity : AppCompatActivity() {
                 addView(channelBtn, lp(0, WRAP, 1f, 0))
                 addView(soundBtn, lp(WRAP, WRAP, 0f, 0).apply { leftMargin = dp(8) })
             }
-            val column = LinearLayout(this@MainActivity).apply {
+            return LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(pv, lp(MATCH, 0, 1f, 0))
                 addView(controls, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(8) })
             }
-            columns.addView(
-                column,
-                lp(0, MATCH, 1f, 0).apply {
-                    if (side == 0) rightMargin = dp(4) else leftMargin = dp(4)
-                }
-            )
         }
-        for (side in 0..1) {
+
+        for (row in 0 until rowCount) {
+            val rowView = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+            }
+            for (column in 0 until columnCount) {
+                val side = row * columnCount + column
+                if (side < playerCount) {
+                    rowView.addView(
+                        playerColumn(side),
+                        lp(0, MATCH, 1f, 0).apply {
+                            setMargins(dp(2), dp(2), dp(2), dp(2))
+                        }
+                    )
+                } else {
+                    rowView.addView(View(this@MainActivity), lp(0, MATCH, 1f, 0))
+                }
+            }
+            grid.addView(rowView, lp(MATCH, 0, 1f, 0))
+        }
+        for (side in 0 until playerCount) {
             val item = currentChannels[side]
             players[side].setMediaItem(MediaItem.fromUri(streamUrl(a, item.id)))
             players[side].prepare()
@@ -4753,7 +4789,7 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(BG)
             addView(topBar, lp(MATCH, WRAP, 0f, 0))
             addView(
-                columns,
+                grid,
                 lp(MATCH, 0, 1f, 0).apply { setMargins(dp(8), dp(8), dp(8), dp(8)) }
             )
         }
@@ -6990,7 +7026,7 @@ class MainActivity : AppCompatActivity() {
         }
         liveFullscreenMultiBtn.setOnClickListener {
             resetLiveFullscreenHideTimer()
-            showMultiScreen(liveId)
+            showMultiScreenChooser(liveId)
         }
         liveMuteBtn.setOnClickListener {
             liveMuted = !liveMuted

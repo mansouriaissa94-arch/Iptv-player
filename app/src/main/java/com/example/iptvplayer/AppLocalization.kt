@@ -383,7 +383,8 @@ object AppLocalization {
         "Chaînes, films et séries" to "Channels, movies and series",
         "Actualisation des catalogues..." to "Refreshing catalogs...",
         "Catalogues actualisés" to "Catalogs refreshed",
-        "Actualisation déjà en cours" to "Refresh already in progress"
+        "Actualisation déjà en cours" to "Refresh already in progress",
+        "Nombre d’écrans" to "Number of screens"
     )
 
     private val arabic = mapOf(
@@ -645,6 +646,7 @@ object AppLocalization {
         "Chaînes, films et séries" to "القنوات والأفلام والمسلسلات",
         "Actualisation des catalogues..." to "جارٍ تحديث قوائم المحتوى...",
         "Catalogues actualisés" to "تم تحديث قوائم المحتوى",
-        "Actualisation déjà en cours" to "التحديث جارٍ بالفعل"
+        "Actualisation déjà en cours" to "التحديث جارٍ بالفعل",
+        "Nombre d’écrans" to "عدد الشاشات"
     )
 }
