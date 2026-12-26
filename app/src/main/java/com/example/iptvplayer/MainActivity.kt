@@ -5216,10 +5216,10 @@ class MainActivity : AppCompatActivity() {
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             val refreshBtn = TextView(this@MainActivity).apply {
-                text = catalogRefreshLabel()
+                text = tr("↻") + " " + catalogRefreshLabel()
                 textSize = ts(11f)
-                setTextColor(TEXT_SECONDARY)
-                background = outline(CAT_BG, 8)
+                setTextColor(Color.WHITE)
+                background = gradientBg(10)
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(8), dp(4), dp(8), dp(4))
                 maxLines = 1
