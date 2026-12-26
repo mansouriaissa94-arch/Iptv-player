@@ -1098,6 +1098,16 @@ class MainActivity : AppCompatActivity() {
             return null
         }
 
+        fun firstTextTrack(): Pair<TrackGroup, Int>? {
+            for (g in tracks.groups) {
+                if (g.type != C.TRACK_TYPE_TEXT) continue
+                for (i in 0 until g.length) {
+                    if (g.isTrackSupported(i)) return g.mediaTrackGroup to i
+                }
+            }
+            return null
+        }
+
         val b = p.trackSelectionParameters.buildUpon()
         var changed = false
 
@@ -1122,14 +1132,31 @@ class MainActivity : AppCompatActivity() {
                 b.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
                 changed = true
             }
-        } else if (!textLabel.isNullOrEmpty() || !textLang.isNullOrEmpty()) {
-            val cur = currentTrackFormat(p, C.TRACK_TYPE_TEXT)
-            val already = cur != null && (
-                (!textLabel.isNullOrEmpty() && cur.label == textLabel) ||
-                    (!textLang.isNullOrEmpty() && cur.language == textLang)
-                )
-            if (!already) {
-                val found = find(C.TRACK_TYPE_TEXT, textLabel, textLang)
+        } else {
+            val hasSavedText = !textLabel.isNullOrEmpty() || !textLang.isNullOrEmpty()
+            var textSelected = false
+            if (hasSavedText) {
+                val cur = currentTrackFormat(p, C.TRACK_TYPE_TEXT)
+                val already = cur != null && (
+                    (!textLabel.isNullOrEmpty() && cur.label == textLabel) ||
+                        (!textLang.isNullOrEmpty() && cur.language == textLang)
+                    )
+                if (already) {
+                    textSelected = true
+                } else {
+                    val found = find(C.TRACK_TYPE_TEXT, textLabel, textLang)
+                    if (found != null) {
+                        b.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                        b.setOverrideForType(TrackSelectionOverride(found.first, found.second))
+                        changed = true
+                        textSelected = true
+                    }
+                }
+            } else {
+                textSelected = currentTrackFormat(p, C.TRACK_TYPE_TEXT) != null
+            }
+            if (!textSelected) {
+                val found = firstTextTrack()
                 if (found != null) {
                     b.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
                     b.setOverrideForType(TrackSelectionOverride(found.first, found.second))
