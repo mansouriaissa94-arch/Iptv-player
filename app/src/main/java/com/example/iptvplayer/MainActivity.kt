@@ -4550,15 +4550,116 @@ class MainActivity : AppCompatActivity() {
         }
 
         fun pickChannel(side: Int) {
+            val serverCategories = cacheLiveCats?.takeIf { it.isNotEmpty() } ?: channels
+                .mapNotNull { item ->
+                    val id = item.categoryId ?: return@mapNotNull null
+                    XCategory(id, id)
+                }.distinctBy { it.id }
+            val categoryEntries: List<Pair<String?, String>> =
+                listOf(null to tr("Tout")) + serverCategories.map { it.id to it.name }
+            var visibleChannels = channels
+            var selectedCategory = 0
+            var dialog: AlertDialog? = null
+            val channelAdapter = object : BaseAdapter() {
+                override fun getCount() = visibleChannels.size
+                override fun getItem(position: Int) = visibleChannels[position]
+                override fun getItemId(position: Int) = position.toLong()
+
+                override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                    val t = (convertView as? TextView) ?: TextView(this@MainActivity).apply {
+                        textSize = ts(14f)
+                        setTextColor(Color.WHITE)
+                        setPadding(dp(10), dp(8), dp(10), dp(8))
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                    }
+                    val item = visibleChannels[position]
+                    t.text = item.name
+                    t.background = if (item.id == currentChannels[side].id) {
+                        gradientBg(10)
+                    } else {
+                        round(Color.parseColor("#1A000000"), 8)
+                    }
+                    return t
+                }
+            }
+            val categoryRow = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val channelList = ListView(this@MainActivity).apply {
+                adapter = channelAdapter
+                divider = ColorDrawable(Color.TRANSPARENT)
+                dividerHeight = dp(4)
+                setSelector(android.R.color.transparent)
+                if (tvMode) {
+                    setSelector(selectorRing())
+                    setDrawSelectorOnTop(true)
+                }
+                setOnItemClickListener { _, _, position, _ ->
+                    val item = visibleChannels.getOrNull(position) ?: return@setOnItemClickListener
+                    selectChannel(side, item)
+                    dialog?.dismiss()
+                }
+            }
+            var renderCategories: () -> Unit = {}
+            fun selectCategory(index: Int) {
+                selectedCategory = index
+                val categoryId = categoryEntries[index].first
+                visibleChannels = if (categoryId == null) {
+                    channels
+                } else {
+                    channels.filter { it.categoryId == categoryId }
+                }
+                channelAdapter.notifyDataSetChanged()
+                renderCategories()
+            }
+            renderCategories = {
+                categoryRow.removeAllViews()
+                categoryEntries.forEachIndexed { index, entry ->
+                    val active = selectedCategory == index
+                    val chip = TextView(this@MainActivity).apply {
+                        text = entry.second
+                        textSize = ts(13f)
+                        setTextColor(Color.WHITE)
+                        setPadding(dp(12), dp(7), dp(12), dp(7))
+                        maxLines = 1
+                        background = if (active) gradientBg(10) else round(Color.parseColor("#1A000000"), 8)
+                        setOnClickListener { selectCategory(index) }
+                    }.tvFocus(8)
+                    categoryRow.addView(
+                        chip,
+                        lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(6) }
+                    )
+                }
+            }
+            selectCategory(0)
+            val categoryScroll = HorizontalScrollView(this@MainActivity).apply {
+                isFillViewport = true
+                addView(categoryRow)
+            }
+            val listHeight = (resources.displayMetrics.heightPixels * 0.55).toInt()
+                .coerceIn(dp(220), dp(420))
+            val content = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(8), dp(12), dp(12))
+                addView(
+                    categoryScroll,
+                    lp(MATCH, WRAP, 0f, 0).apply { bottomMargin = dp(8) }
+                )
+                addView(channelList, lp(MATCH, listHeight, 0f, 0))
+            }
             val d = AlertDialog.Builder(this@MainActivity)
                 .setTitle(tr("Chaîne ${side + 1}"))
-                .setItems(channels.map { it.name }.toTypedArray()) { dialog, which ->
-                    selectChannel(side, channels[which])
-                    dialog.dismiss()
-                }
+                .setView(content)
                 .create()
+            dialog = d
             d.show()
             styleDialog(d)
+            d.window?.setLayout(
+                (resources.displayMetrics.widthPixels * 0.85).toInt(),
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
         }
 
         fun updateSoundButtons() {
