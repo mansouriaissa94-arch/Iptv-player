@@ -4669,6 +4669,7 @@ class MainActivity : AppCompatActivity() {
         var detailJob: Job? = null
         var returnAction: (() -> Unit)? = null
         var refreshButton: TextView? = null
+        var categoryColumn: LinearLayout? = null
         var lastBack = 0L
         var bgUrl: String? = null
         var liveId: String? = null
@@ -5327,7 +5328,7 @@ class MainActivity : AppCompatActivity() {
             refreshButton = refreshBtn
             catalogRefreshButton = refreshBtn
             if (catalogRefreshLoading) setCatalogRefreshLoading(true)
-            val categoryColumn = LinearLayout(this@MainActivity).apply {
+            val categoryColumnView = LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(
                     refreshBtn,
@@ -5335,7 +5336,8 @@ class MainActivity : AppCompatActivity() {
                 )
                 addView(catList, lp(MATCH, 0, 1f, 0))
             }
-            addView(categoryColumn, lp(dp(190), MATCH, 0f, 2))
+            categoryColumn = categoryColumnView
+            addView(categoryColumnView, lp(dp(190), MATCH, 0f, 2))
             if (playerBox != null) {
                 addView(itemsView, lp(0, MATCH, 4f, 2))
                 val rightCol = LinearLayout(this@MainActivity).apply {
@@ -5704,6 +5706,7 @@ class MainActivity : AppCompatActivity() {
             rail.visibility = if (on) View.GONE else View.VISIBLE
             topRow.visibility = if (on) View.GONE else View.VISIBLE
             catList.visibility = if (on) View.GONE else View.VISIBLE
+            categoryColumn?.visibility = if (on) View.GONE else View.VISIBLE
             itemsView.visibility = if (on) View.GONE else View.VISIBLE
             epgPanel?.visibility = if (on) View.GONE else View.VISIBLE
             fsButton.text = if (on) "✕" else "⛶"
