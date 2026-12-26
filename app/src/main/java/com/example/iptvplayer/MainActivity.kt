@@ -6416,9 +6416,100 @@ class MainActivity : AppCompatActivity() {
                 poke()
             }
 
+            fun showEpisodeMenu() {
+                val eps = episodes
+                if (eps.isNullOrEmpty()) {
+                    toast("Aucun épisode")
+                    return
+                }
+                var dialog: AlertDialog? = null
+                val episodeAdapter = object : BaseAdapter() {
+                    override fun getCount() = eps.size
+                    override fun getItem(position: Int) = eps[position]
+                    override fun getItemId(position: Int) = position.toLong()
+                    override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                        val t = (convertView as? TextView) ?: TextView(this@MainActivity).apply {
+                            textSize = ts(14f)
+                            maxLines = 2
+                            ellipsize = TextUtils.TruncateAt.END
+                            gravity = Gravity.CENTER_VERTICAL
+                            setPadding(dp(12), dp(10), dp(12), dp(10))
+                        }
+                        val episode = eps[position]
+                        val active = position == epIndex
+                        t.text = episode.name
+                        t.setTextColor(Color.WHITE)
+                        t.background = if (active) gradientBg(10)
+                        else round(Color.parseColor("#1A000000"), 10)
+                        return t
+                    }
+                }
+                val episodeList = ListView(this).apply {
+                    adapter = episodeAdapter
+                    divider = ColorDrawable(Color.TRANSPARENT)
+                    dividerHeight = dp(4)
+                    setSelector(android.R.color.transparent)
+                    if (tvMode) {
+                        setSelector(selectorRing())
+                        setDrawSelectorOnTop(true)
+                    }
+                    setOnItemClickListener { _, _, position, _ ->
+                        playEpisodeAt(position)
+                        dialog?.dismiss()
+                    }
+                }
+                val closeBtn = TextView(this).apply {
+                    text = tr("✕")
+                    textSize = ts(20f)
+                    setTextColor(Color.WHITE)
+                    setPadding(dp(12), dp(6), dp(12), dp(6))
+                    contentDescription = tr("Fermer")
+                    setOnClickListener { dialog?.dismiss() }
+                }.tvFocus(8)
+                val panel = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = round(Color.parseColor("#33000000"), 12)
+                    setPadding(dp(10), dp(8), dp(10), dp(8))
+                    addView(
+                        LinearLayout(this@MainActivity).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                            addView(
+                                label("Épisodes", 20f, Color.WHITE).apply {
+                                    typeface = Typeface.DEFAULT_BOLD
+                                },
+                                lp(0, WRAP, 1f, 0)
+                            )
+                            addView(closeBtn, lp(WRAP, WRAP, 0f, 0))
+                        },
+                        lp(MATCH, WRAP, 0f, 0).apply { bottomMargin = dp(8) }
+                    )
+                    addView(episodeList, lp(MATCH, 0, 1f, 0))
+                }
+                val panelWidth = (resources.displayMetrics.widthPixels * 0.5f).toInt()
+                val panelBox = FrameLayout(this).apply {
+                    addView(panel, FrameLayout.LayoutParams(MATCH, MATCH))
+                    layoutParams = FrameLayout.LayoutParams(panelWidth, MATCH)
+                }
+                val d = AlertDialog.Builder(this)
+                    .setView(panelBox)
+                    .create()
+                dialog = d
+                d.setCancelable(true)
+                d.setCanceledOnTouchOutside(true)
+                d.show()
+                styleDialog(d, white = true)
+                d.window?.setLayout(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+                d.window?.setGravity(Gravity.START or Gravity.TOP)
+                if (tvMode) episodeList.post { episodeList.requestFocus() }
+            }
+
             epPrevBtn.setOnClickListener { playEpisodeAt(epIndex - 1) }
             epNextBtn.setOnClickListener { playEpisodeAt(epIndex + 1) }
-            episodesBtn?.setOnClickListener { closePlayer() }
+            episodesBtn?.setOnClickListener { showEpisodeMenu() }
             nextEpisodeBtn?.setOnClickListener { playEpisodeAt(epIndex + 1) }
             updateEpButtons()
 
