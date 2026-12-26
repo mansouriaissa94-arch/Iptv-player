@@ -5201,7 +5201,7 @@ class MainActivity : AppCompatActivity() {
                 contentDescription = tr("Actualiser les catalogues")
                 setOnClickListener { refreshCatalogs() }
             }
-            val categoryColumn = LinearLayout(this).apply {
+            val categoryColumn = LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(
                     refreshBtn,
