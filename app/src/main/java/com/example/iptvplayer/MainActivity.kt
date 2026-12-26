@@ -5853,6 +5853,8 @@ class MainActivity : AppCompatActivity() {
                 useController = false
             }
             openPv = pv
+            val isSeriesPlayer = episodes != null && seriesName != null
+            val showEpisodeArrows = episodes != null && !isSeriesPlayer
 
             val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
             val maxVol = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
@@ -5918,7 +5920,7 @@ class MainActivity : AppCompatActivity() {
             // --- Contrôles centraux ---
             val epPrevBtn = icon("prev", 2)
             val epNextBtn = icon("next", 2)
-            if (episodes == null) {
+            if (!showEpisodeArrows) {
                 epPrevBtn.visibility = View.GONE
                 epNextBtn.visibility = View.GONE
             }
@@ -5931,7 +5933,7 @@ class MainActivity : AppCompatActivity() {
                 addView(epPrevBtn, lp(dp(54), dp(54), 0f, 0))
                 addView(rewindBtn, lp(dp(54), dp(54), 0f, 0))
                 addView(playPauseBtn, lp(dp(64), dp(64), 0f, 0).apply {
-                    val m = if (episodes == null) 140 else 40
+                    val m = if (showEpisodeArrows) 40 else 140
                     leftMargin = dp(m); rightMargin = dp(m)
                 })
                 addView(forwardBtn, lp(dp(54), dp(54), 0f, 0))
@@ -5975,6 +5977,19 @@ class MainActivity : AppCompatActivity() {
                 addView(icon("speed"), lp(dp(26), dp(26), 0f, 0))
                 addView(speedText, lp(WRAP, WRAP, 0f, 0).apply { leftMargin = dp(10) })
             }
+            fun playerBottomButton(kind: String, text: String) = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                addView(icon(kind), lp(dp(26), dp(26), 0f, 0))
+                addView(label(text, 16f, Color.WHITE), lp(WRAP, WRAP, 0f, 0).apply {
+                    leftMargin = dp(10)
+                })
+            }
+            val episodesBtn = if (isSeriesPlayer) playerBottomButton("list", "Épisodes") else null
+            val nextEpisodeBtn = if (isSeriesPlayer) {
+                playerBottomButton("next", "L’épisode suivant")
+            } else null
             val remotePanel = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
@@ -6043,10 +6058,19 @@ class MainActivity : AppCompatActivity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
                 setPadding(dp(12), dp(2), dp(12), dp(10))
-                addView(aspectBtn, lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(40) })
-                addView(speedBtn, lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(20) })
-                addView(remoteBtn, lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(10) })
-                addView(pipBtn, lp(WRAP, WRAP, 0f, 0))
+                if (isSeriesPlayer) {
+                    episodesBtn?.let {
+                        addView(it, lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(20) })
+                    }
+                    addView(aspectBtn, lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(20) })
+                    addView(speedBtn, lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(20) })
+                    nextEpisodeBtn?.let { addView(it, lp(WRAP, WRAP, 0f, 0)) }
+                } else {
+                    addView(aspectBtn, lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(40) })
+                    addView(speedBtn, lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(20) })
+                    addView(remoteBtn, lp(WRAP, WRAP, 0f, 0).apply { rightMargin = dp(10) })
+                    addView(pipBtn, lp(WRAP, WRAP, 0f, 0))
+                }
             }
             val bottomArea = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -6061,7 +6085,7 @@ class MainActivity : AppCompatActivity() {
                 rewindBtn.tvFocus(27)
                 playPauseBtn.tvFocus(32)
                 forwardBtn.tvFocus(27)
-                if (episodes != null) {
+                if (showEpisodeArrows) {
                     epPrevBtn.tvFocus(27)
                     epNextBtn.tvFocus(27)
                 }
@@ -6069,6 +6093,8 @@ class MainActivity : AppCompatActivity() {
                 progressBar.keyProgressIncrement = 5
                 aspectBtn.tvFocus(10)
                 speedBtn.tvFocus(10)
+                episodesBtn?.tvFocus(10)
+                nextEpisodeBtn?.tvFocus(10)
                 brightBox.visibility = View.GONE
                 volBox.visibility = View.GONE
                 castBtn.visibility = View.GONE
@@ -6374,6 +6400,8 @@ class MainActivity : AppCompatActivity() {
                 epPrevBtn.alpha = if (prevOk) 1f else 0.3f
                 epNextBtn.isEnabled = nextOk
                 epNextBtn.alpha = if (nextOk) 1f else 0.3f
+                nextEpisodeBtn?.isEnabled = nextOk
+                nextEpisodeBtn?.alpha = if (nextOk) 1f else 0.3f
             }
 
             fun playEpisodeAt(i: Int) {
@@ -6390,6 +6418,8 @@ class MainActivity : AppCompatActivity() {
 
             epPrevBtn.setOnClickListener { playEpisodeAt(epIndex - 1) }
             epNextBtn.setOnClickListener { playEpisodeAt(epIndex + 1) }
+            episodesBtn?.setOnClickListener { closePlayer() }
+            nextEpisodeBtn?.setOnClickListener { playEpisodeAt(epIndex + 1) }
             updateEpButtons()
 
             play(url, key)
