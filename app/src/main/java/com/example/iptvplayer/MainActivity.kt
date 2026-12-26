@@ -1471,6 +1471,7 @@ class MainActivity : AppCompatActivity() {
             showLogin(true)
         }
         root.setOnClickListener {
+            if (splashJob?.isActive != true) return@setOnClickListener
             splashJob?.cancel()
             pulse.cancel()
             showLogin(true)
@@ -1486,6 +1487,15 @@ class MainActivity : AppCompatActivity() {
         val savedServer = prefs.getString("server", "") ?: ""
         val savedUser = prefs.getString("user", "") ?: ""
         val savedPass = prefs.getString("pass", "") ?: ""
+
+        if (auto) {
+            val accs = loadAccounts()
+            val current = accs.firstOrNull { it.key == currentAccountKey() } ?: accs.firstOrNull()
+            if (current != null) {
+                connectAccount(current, onFailure = { showLogin(false) })
+                return
+            }
+        }
 
         val nameField = field("NOM", savedName).apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
@@ -1590,21 +1600,6 @@ class MainActivity : AppCompatActivity() {
         }
         showMainPage(root, returnAction)
         root.animate().alpha(1f).setDuration(400).start()
-
-        if (auto) {
-            val accs = loadAccounts()
-            val current = accs.firstOrNull { it.key == currentAccountKey() }
-            when {
-                current != null -> connectAccount(current)
-                savedServer.isNotEmpty() && savedUser.isNotEmpty() && savedPass.isNotEmpty() -> {
-                    connect(savedName, savedServer, savedUser, savedPass)
-                }
-                else -> {
-                    val acc = accs.firstOrNull()
-                    if (acc != null) connectAccount(acc)
-                }
-            }
-        }
     }
 
     // ---------- Gestion des comptes ----------
@@ -2098,10 +2093,12 @@ class MainActivity : AppCompatActivity() {
         server: String,
         user: String,
         pass: String,
-        useCachedLists: Boolean = true
+        useCachedLists: Boolean = true,
+        onFailure: (() -> Unit)? = null
     ) {
         if (server.isBlank() || user.isBlank() || pass.isBlank()) {
             toast("Remplissez le serveur, l'utilisateur et le mot de passe")
+            onFailure?.invoke()
             return
         }
         toast("Connexion...")
@@ -2156,23 +2153,34 @@ class MainActivity : AppCompatActivity() {
                     }
                 } else {
                     toast("Identifiants refusés ou compte expiré")
+                    onFailure?.invoke()
                 }
             } catch (e: Exception) {
                 toast("Erreur : ${netError(e)}")
+                onFailure?.invoke()
             }
         }
     }
 
-    private fun connectAccount(acc: Account, useCachedLists: Boolean = true) {
-        if (acc.type == "local") connectLocal(acc)
-        else connect(acc.name, acc.server, acc.user, acc.pass, useCachedLists)
+    private fun connectAccount(
+        acc: Account,
+        useCachedLists: Boolean = true,
+        onFailure: (() -> Unit)? = null
+    ) {
+        if (acc.type == "local") connectLocal(acc, onFailure = onFailure)
+        else connect(acc.name, acc.server, acc.user, acc.pass, useCachedLists, onFailure)
     }
 
-    private fun connectLocal(acc: Account, onFinished: (() -> Unit)? = null) {
+    private fun connectLocal(
+        acc: Account,
+        onFailure: (() -> Unit)? = null,
+        onFinished: (() -> Unit)? = null
+    ) {
         val m3u = File(acc.path)
         if (!m3u.isFile) {
             onFinished?.invoke()
             toast("Fichier playlist introuvable")
+            onFailure?.invoke()
             return
         }
         toast("Connexion...")
@@ -2209,9 +2217,11 @@ class MainActivity : AppCompatActivity() {
                     }
                 } else {
                     toast("Playlist M3U vide ou invalide")
+                    onFailure?.invoke()
                 }
             } catch (e: Exception) {
                 toast("Erreur : ${netError(e)}")
+                onFailure?.invoke()
             } finally {
                 onFinished?.invoke()
             }
