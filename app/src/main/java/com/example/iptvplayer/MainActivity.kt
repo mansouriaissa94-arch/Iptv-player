@@ -142,6 +142,7 @@ class MainActivity : AppCompatActivity() {
     private var currentKey: String? = null
     private var splashJob: Job? = null
     private var accountExpirationJob: Job? = null
+    private var catalogRefreshJob: Job? = null
     private var pill: LinearLayout? = null
     private var pillText: TextView? = null
     private var pillSpinner: ProgressBar? = null
@@ -2138,6 +2139,56 @@ class MainActivity : AppCompatActivity() {
         ListCache.writeCategories(this, accountKey, mode, categories)
     }
 
+    private fun refreshCatalogs() {
+        val a = api ?: return
+        if (a is LocalM3uApi) {
+            val account = loadAccounts().firstOrNull { it.key == currentAccountKey() } ?: return
+            connectLocal(account)
+            return
+        }
+        if (a !is XtreamApi) return
+        if (catalogRefreshJob?.isActive == true) {
+            toast("Actualisation déjà en cours")
+            return
+        }
+        val accountKey = currentAccountKey() ?: return
+        val returnMode = currentSectionMode
+        catalogRefreshJob = scope.launch {
+            toast("Actualisation des catalogues...")
+            try {
+                val updated = withContext(Dispatchers.IO) {
+                    val live = async { a.liveCategories() to a.live() }
+                    val vod = async { a.vodCategories() to a.vod() }
+                    val series = async { a.seriesCategories() to a.series() }
+                    val liveData = live.await()
+                    val vodData = vod.await()
+                    val seriesData = series.await()
+                    if (api !== a || currentAccountKey() != accountKey) return@withContext false
+                    cacheLiveCats = liveData.first
+                    cacheLive = liveData.second
+                    cacheVodCats = vodData.first
+                    cacheVod = vodData.second
+                    cacheSeriesCats = seriesData.first
+                    cacheSeries = seriesData.second
+                    ListCache.writeCategories(this@MainActivity, accountKey, "vod", vodData.first)
+                    ListCache.writeItems(this@MainActivity, accountKey, "vod", vodData.second)
+                    ListCache.writeCategories(this@MainActivity, accountKey, "series", seriesData.first)
+                    ListCache.writeItems(this@MainActivity, accountKey, "series", seriesData.second)
+                    true
+                }
+                if (!updated) return@launch
+                showSection(returnMode)
+                toast("Catalogues actualisés")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                toast("Erreur : ${netError(e)}")
+            } finally {
+                catalogRefreshJob = null
+            }
+        }
+    }
+
     private fun connect(
         name: String,
         server: String,
@@ -2693,6 +2744,9 @@ class MainActivity : AppCompatActivity() {
         addGroup("APPLICATION", 12)
         addRow("gear", "Réglages", "Thème et affichage") {
             showSettingsDialog()
+        }
+        addRow("list", "Actualiser les catalogues", "Chaînes, films et séries") {
+            refreshCatalogs()
         }
         addRow("list", "Langue", currentLanguageName()) {
             showLanguageDialog()

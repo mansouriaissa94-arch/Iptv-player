@@ -378,7 +378,12 @@ object AppLocalization {
         "TV" to "TV",
         "Expiration" to "Expiration",
         "Expiration inconnue" to "Expiration unknown",
-        "Jamais" to "Never"
+        "Jamais" to "Never",
+        "Actualiser les catalogues" to "Refresh catalogs",
+        "Chaînes, films et séries" to "Channels, movies and series",
+        "Actualisation des catalogues..." to "Refreshing catalogs...",
+        "Catalogues actualisés" to "Catalogs refreshed",
+        "Actualisation déjà en cours" to "Refresh already in progress"
     )
 
     private val arabic = mapOf(
@@ -635,6 +640,11 @@ object AppLocalization {
         "TV" to "تلفزيون",
         "Expiration" to "تاريخ الانتهاء",
         "Expiration inconnue" to "تاريخ الانتهاء غير معروف",
-        "Jamais" to "دون expiration"
+        "Jamais" to "دون expiration",
+        "Actualiser les catalogues" to "تحديث قوائم المحتوى",
+        "Chaînes, films et séries" to "القنوات والأفلام والمسلسلات",
+        "Actualisation des catalogues..." to "جارٍ تحديث قوائم المحتوى...",
+        "Catalogues actualisés" to "تم تحديث قوائم المحتوى",
+        "Actualisation déjà en cours" to "التحديث جارٍ بالفعل"
     )
 }
