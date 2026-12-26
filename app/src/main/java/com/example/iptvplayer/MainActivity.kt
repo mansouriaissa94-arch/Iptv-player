@@ -24,8 +24,10 @@ import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.ClipDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.StateListDrawable
 import android.media.AudioManager
 import android.net.ConnectivityManager
@@ -110,6 +112,7 @@ import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 class MainActivity : AppCompatActivity() {
 
@@ -145,6 +148,9 @@ class MainActivity : AppCompatActivity() {
     private var catalogRefreshJob: Job? = null
     private var catalogRefreshButton: TextView? = null
     private var catalogRefreshLoading = false
+    private var catalogRefreshFill: ClipDrawable? = null
+    private var catalogRefreshProgressAnimator: ValueAnimator? = null
+    private var catalogRefreshProgress = 0
     private var pill: LinearLayout? = null
     private var pillText: TextView? = null
     private var pillSpinner: ProgressBar? = null
@@ -2158,11 +2164,44 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setCatalogRefreshLoading(loading: Boolean) {
+        val wasLoading = catalogRefreshLoading
         catalogRefreshLoading = loading
+        catalogRefreshProgressAnimator?.cancel()
+        catalogRefreshProgressAnimator = null
+        if (!loading) {
+            catalogRefreshFill = null
+            catalogRefreshProgress = 0
+        } else if (!wasLoading) {
+            catalogRefreshProgress = 0
+        }
         val button = catalogRefreshButton ?: return
+        if (loading) {
+            val fill = ClipDrawable(
+                GradientDrawable(
+                    GradientDrawable.Orientation.LEFT_RIGHT,
+                    intArrayOf(CYAN_D, ACCENT)
+                ).apply { cornerRadius = dp(10).toFloat() },
+                Gravity.LEFT,
+                ClipDrawable.HORIZONTAL
+            )
+            val grey = if (darkMode) {
+                Color.parseColor("#FF4B5058")
+            } else {
+                Color.parseColor("#FFD9DDE3")
+            }
+            fill.setLevel(catalogRefreshProgress * 100)
+            catalogRefreshFill = fill
+            button.background = LayerDrawable(arrayOf<Drawable>(round(grey, 10), fill))
+            button.setTextColor(if (darkMode) Color.WHITE else Color.DKGRAY)
+            button.isEnabled = false
+            button.alpha = 1f
+        } else {
+            button.background = gradientBg(10)
+            button.setTextColor(Color.WHITE)
+            button.isEnabled = true
+            button.alpha = 1f
+        }
         val text = if (loading) tr("Chargement...") else catalogRefreshLabel()
-        button.isEnabled = !loading
-        button.alpha = if (loading) 0.6f else 1f
         button.text = tr("↻") + " " + text
         button.contentDescription = if (loading) {
             tr("Actualisation des catalogues...")
@@ -2171,12 +2210,31 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun setCatalogRefreshProgress(progress: Int) {
+        if (!catalogRefreshLoading) return
+        val target = progress.coerceIn(0, 100)
+        catalogRefreshProgress = target
+        val fill = catalogRefreshFill ?: return
+        catalogRefreshProgressAnimator?.cancel()
+        catalogRefreshProgressAnimator = ValueAnimator.ofInt(fill.getLevel(), target * 100).apply {
+            duration = 250
+            addUpdateListener { animation ->
+                fill.setLevel(animation.animatedValue as Int)
+            }
+            start()
+        }
+    }
+
     private fun refreshCatalogs() {
         val a = api ?: return
         if (a is LocalM3uApi) {
             val account = loadAccounts().firstOrNull { it.key == currentAccountKey() } ?: return
             setCatalogRefreshLoading(true)
-            connectLocal(account) { setCatalogRefreshLoading(false) }
+            setCatalogRefreshProgress(50)
+            connectLocal(account) {
+                setCatalogRefreshProgress(100)
+                setCatalogRefreshLoading(false)
+            }
             return
         }
         if (a !is XtreamApi) return
@@ -2191,9 +2249,26 @@ class MainActivity : AppCompatActivity() {
             toast("Actualisation des catalogues...")
             try {
                 val updated = withContext(Dispatchers.IO) {
-                    val live = async { a.liveCategories() to a.live() }
-                    val vod = async { a.vodCategories() to a.vod() }
-                    val series = async { a.seriesCategories() to a.series() }
+                    val completed = AtomicInteger(0)
+                    suspend fun taskDone() {
+                        val progress = completed.incrementAndGet() * 100 / 3
+                        withContext(Dispatchers.Main) { setCatalogRefreshProgress(progress) }
+                    }
+                    val live = async {
+                        val data = a.liveCategories() to a.live()
+                        taskDone()
+                        data
+                    }
+                    val vod = async {
+                        val data = a.vodCategories() to a.vod()
+                        taskDone()
+                        data
+                    }
+                    val series = async {
+                        val data = a.seriesCategories() to a.series()
+                        taskDone()
+                        data
+                    }
                     val liveData = live.await()
                     val vodData = vod.await()
                     val seriesData = series.await()
@@ -7167,6 +7242,9 @@ class MainActivity : AppCompatActivity() {
         player = null
         multiPlayers?.forEach { it.release() }
         multiPlayers = null
+        catalogRefreshProgressAnimator?.cancel()
+        catalogRefreshProgressAnimator = null
+        catalogRefreshFill = null
         catalogRefreshLoading = false
         catalogRefreshButton = null
         scope.cancel()
