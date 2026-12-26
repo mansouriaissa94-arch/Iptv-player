@@ -125,7 +125,15 @@ object TrackPicker {
         val audio = groups.filter { it.type == C.TRACK_TYPE_AUDIO }
         val text = groups.filter { it.type == C.TRACK_TYPE_TEXT }
         if (audio.isEmpty() && text.isEmpty()) {
-            Toast.makeText(activity, "Aucune piste disponible pour le moment", Toast.LENGTH_SHORT).show()
+            if (activity is MainActivity) {
+                (activity as MainActivity).toast("Aucune piste disponible pour le moment")
+            } else {
+                Toast.makeText(
+                    activity,
+                    AppLocalization.text(activity, "Aucune piste disponible pour le moment"),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
             return
         }
 
@@ -144,7 +152,7 @@ object TrackPicker {
         }
 
         fun title(t: String) = TextView(activity).apply {
-            this.text = t
+            this.text = AppLocalization.text(activity, t)
             textSize = 13f
             setTextColor(GRAY)
             letterSpacing = 0.15f
@@ -152,7 +160,7 @@ object TrackPicker {
         }
 
         fun note(t: String) = TextView(activity).apply {
-            this.text = t
+            this.text = AppLocalization.text(activity, t)
             textSize = 14f
             setTextColor(GRAY)
             setPadding(dp(8), dp(8), dp(8), dp(8))
@@ -183,12 +191,16 @@ object TrackPicker {
                 for (i in 0 until g.length) {
                     if (!g.isTrackSupported(i)) continue
                     n++
-                    val label = nameOf(g.getTrackFormat(i), n, true)
+                    val f = g.getTrackFormat(i)
+                    val label = nameOf(activity, f, n, true)
                     list.addView(row(label, g.isTrackSelected(i)) {
                         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
                             .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
                             .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, i))
                             .build()
+                        if (activity is MainActivity) {
+                            (activity as MainActivity).saveTrackPrefs(f, true)
+                        }
                     })
                 }
             }
@@ -200,22 +212,29 @@ object TrackPicker {
             list.addView(note("Aucun sous-titre disponible pour cette vidéo"))
         } else {
             val anySelected = text.any { it.isSelected }
-            list.addView(row("Désactivés", !anySelected) {
+            list.addView(row(AppLocalization.text(activity, "Désactivés"), !anySelected) {
                 p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
                     .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
                     .build()
+                if (activity is MainActivity) {
+                    (activity as MainActivity).saveTextDisabled()
+                }
             })
             var n = 0
             for (g in text) {
                 for (i in 0 until g.length) {
                     if (!g.isTrackSupported(i)) continue
                     n++
-                    val label = nameOf(g.getTrackFormat(i), n, false)
+                    val f = g.getTrackFormat(i)
+                    val label = nameOf(activity, f, n, false)
                     list.addView(row(label, g.isTrackSelected(i)) {
                         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
                             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
                             .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, i))
                             .build()
+                        if (activity is MainActivity) {
+                            (activity as MainActivity).saveTrackPrefs(f, false)
+                        }
                     })
                 }
             }
@@ -249,11 +268,11 @@ object TrackPicker {
     }
 
     // Nom lisible d'une piste : "Français", "Anglais (VO)", "Piste 2"...
-    private fun nameOf(f: Format, n: Int, isAudio: Boolean): String {
+    private fun nameOf(activity: AppCompatActivity, f: Format, n: Int, isAudio: Boolean): String {
         val lang = f.language
         var langName = ""
         if (!lang.isNullOrEmpty() && lang != "und") {
-            val dn = Locale.forLanguageTag(lang).getDisplayLanguage(Locale.FRENCH)
+            val dn = Locale.forLanguageTag(lang).getDisplayLanguage(AppLocalization.locale(activity))
             langName = if (dn.isBlank() || dn.equals(lang, true)) {
                 lang.uppercase()
             } else {
@@ -266,11 +285,13 @@ object TrackPicker {
                 "$langName ($label)"
             langName.isNotEmpty() -> langName
             label.isNotBlank() -> label
-            else -> "Piste $n"
+            else -> AppLocalization.text(activity, "Piste $n")
         }
         if (isAudio) {
             if (f.channelCount == 6) base += " • 5.1"
-            else if (f.channelCount == 2) base += " • Stéréo"
+            else if (f.channelCount == 2) {
+                base += " • " + AppLocalization.text(activity, "Stéréo")
+            }
         }
         return base
     }

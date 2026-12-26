@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Nuvex IPTV Player</string>
+    <string name="widget_favorites">Nuvex — المفضلة التلفزيونية</string>
+    <string name="widget_open">فتح Nuvex</string>
+</resources>
