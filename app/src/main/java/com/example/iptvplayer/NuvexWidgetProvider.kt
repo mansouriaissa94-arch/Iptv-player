@@ -31,21 +31,16 @@ class NuvexWidgetProvider : AppWidgetProvider() {
             R.id.widget_open,
             AppLocalization.text(context, "Ouvrir Nuvex")
         )
-        val prefix = Profiles.favPrefix(Profiles.current(context))
         val favs = context.getSharedPreferences("fav", Context.MODE_PRIVATE)
             .getStringSet("set", null) ?: emptySet()
         val names = context.getSharedPreferences("favnames", Context.MODE_PRIVATE)
         val liveFavs = favs.mapNotNull { key ->
-            if (prefix.isEmpty()) {
-                if (key.contains('|')) return@mapNotNull null
-            } else if (!key.startsWith(prefix)) {
-                return@mapNotNull null
-            }
-            val raw = Profiles.stripFavPrefix(key)
+            val raw = key.substringAfter('|')
             if (!raw.startsWith("live:")) return@mapNotNull null
-            val name = names.getString(key, null) ?: return@mapNotNull null
+            val name = names.getString(raw, null) ?: names.getString(key, null)
+                ?: return@mapNotNull null
             raw.removePrefix("live:") to name
-        }.take(4)
+        }.distinctBy { it.first }.take(4)
         val slots = intArrayOf(R.id.slot1, R.id.slot2, R.id.slot3, R.id.slot4)
         for (i in 0..3) {
             if (i < liveFavs.size) {

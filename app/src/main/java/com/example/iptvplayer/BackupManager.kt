@@ -11,7 +11,7 @@ object BackupManager {
     // Les rappels (alarmes système) ne sont pas inclus.
     private val PREFS = listOf(
         "xtream", "accounts", "fav", "favnames", "recent", "resume",
-        "watched", "tracks", "plays", "theme", "settings", "ui", "profiles"
+        "watched", "tracks", "plays", "theme", "settings", "ui"
     )
 
     fun export(context: Context): String {

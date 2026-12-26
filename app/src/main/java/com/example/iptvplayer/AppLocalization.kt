@@ -105,7 +105,6 @@ object AppLocalization {
         prefix("Densité : ", "Density: ", "الكثافة: ", true)?.let { return it }
         prefix("Texte : ", "Text: ", "النص: ", true)?.let { return it }
         prefix("Apparence : ", "Appearance: ", "المظهر: ", true)?.let { return it }
-        prefix("Profil : ", "Profile: ", "الملف: ")?.let { return it }
         prefix("Lecteur par défaut : ", "Default player: ", "المشغل الافتراضي: ")?.let { return it }
         prefix("Numéro : ", "Number: ", "الرقم: ")?.let { return it }
         prefix("Maintenant: ", "Now: ", "الآن: ")?.let { return it }
@@ -119,8 +118,6 @@ object AppLocalization {
         prefix("Saison ", "Season ", "الموسم ")?.let { return it }
         prefix("Rappel : ", "Reminder: ", "تذكير: ")?.let { return it }
         prefix("Commence à ", "Starts at ", "يبدأ عند ")?.let { return it }
-        prefix("Supprimer le profil ", "Delete profile ", "حذف الملف ")?.let { return it }
-        prefix("PIN du profil ", "Profile PIN ", "الرقم السري للملف ")?.let { return it }
         return value
     }
 
@@ -153,28 +150,9 @@ object AppLocalization {
         "Aucun compte enregistré" to "No saved account",
         "+ Ajouter un compte" to "+ Add account",
         "Comptes" to "Accounts",
-        "PIN" to "PIN",
-        "Valider" to "Validate",
         "Annuler" to "Cancel",
-        "PIN incorrect" to "Incorrect PIN",
-        "Nom du profil" to "Profile name",
-        "PIN parental (requis en mode enfant)" to "Parental PIN (required in kids mode)",
-        "Mode enfant : TV en direct et favoris uniquement" to "Kids mode: live TV and favorites only",
-        "Nouveau profil" to "New profile",
-        "Modifier le profil" to "Edit profile",
         "Enregistrer" to "Save",
-        "Donnez un nom au profil" to "Enter a profile name",
-        "Le mode enfant nécessite un PIN parental" to "Kids mode requires a parental PIN",
-        "Profil enregistré" to "Profile saved",
-        "Ses favoris seront supprimés." to "Its favorites will be deleted.",
         "Supprimer" to "Delete",
-        "Profil supprimé" to "Profile deleted",
-        "Profils" to "Profiles",
-        "✓ Profil actif" to "✓ Active profile",
-        "Enfant : TV en direct et favoris uniquement" to "Kids: live TV and favorites only",
-        "Protégé par PIN" to "PIN protected",
-        "Sans restriction" to "No restrictions",
-        "+ Ajouter un profil" to "+ Add profile",
         "Remplissez le serveur, l'utilisateur et le mot de passe" to "Enter the server, username and password",
         "Identifiants refusés ou compte expiré" to "Credentials rejected or account expired",
         "Fichier playlist introuvable" to "Playlist file not found",
@@ -193,7 +171,6 @@ object AppLocalization {
         "COMPTE" to "ACCOUNT",
         "Comptes IPTV" to "IPTV accounts",
         "Gérer les sources" to "Manage sources",
-        "Profils et contrôle parental" to "Profiles and parental control",
         "APPLICATION" to "APPLICATION",
         "Réglages" to "Settings",
         "Thème et affichage" to "Theme and display",
@@ -263,7 +240,7 @@ object AppLocalization {
         "Personnalise Nuvex" to "Customize Nuvex",
         "Thème de couleurs" to "Color theme",
         "Couleur d'accent" to "Accent color",
-        "Sauvegarde : comptes, profils, favoris et historique. Les playlists M3U sont à réimporter. L'import remplace les données actuelles." to "Backup: accounts, profiles, favorites and history. M3U playlists must be imported again. Import replaces current data.",
+        "Sauvegarde : comptes, favoris et historique. Les playlists M3U sont à réimporter. L'import remplace les données actuelles." to "Backup: accounts, favorites and history. M3U playlists must be imported again. Import replaces current data.",
         "Fermer les réglages" to "Close settings",
         "Cette emission a déjà commencé" to "This program has already started",
         "Rappel annulé" to "Reminder cancelled",
@@ -300,8 +277,6 @@ object AppLocalization {
         "MUET" to "MUTED",
         "Fermer le multi-écrans" to "Close multi-screen",
         "Multi-écrans" to "Multi-screen",
-        "Mode enfant : ajoutez un PIN parental à ce profil" to "Kids mode: add a parental PIN to this profile",
-        "Code parental requis" to "Parental code required",
         "Films et séries : disponibles avec un compte Xtream Codes" to "Movies and series: available with an Xtream Codes account",
         "⭐ Favoris" to "⭐ Favorites",
         "🕒 Récents" to "🕒 Recent",
@@ -388,9 +363,7 @@ object AppLocalization {
         "2 écrans" to "2 screens",
         "4 écrans" to "4 screens",
         "6 écrans" to "6 screens",
-        "8 écrans" to "8 screens",
-        "Compte" to "Account",
-        "Aucun compte" to "No account"
+        "8 écrans" to "8 screens"
     )
 
     private val arabic = mapOf(
@@ -422,28 +395,9 @@ object AppLocalization {
         "Aucun compte enregistré" to "لا توجد حسابات محفوظة",
         "+ Ajouter un compte" to "+ إضافة حساب",
         "Comptes" to "الحسابات",
-        "PIN" to "الرقم السري",
-        "Valider" to "تأكيد",
         "Annuler" to "إلغاء",
-        "PIN incorrect" to "الرقم السري غير صحيح",
-        "Nom du profil" to "اسم الملف",
-        "PIN parental (requis en mode enfant)" to "الرقم السري للأهل (مطلوب في وضع الأطفال)",
-        "Mode enfant : TV en direct et favoris uniquement" to "وضع الأطفال: التلفزيون المباشر والمفضلة فقط",
-        "Nouveau profil" to "ملف جديد",
-        "Modifier le profil" to "تعديل الملف",
         "Enregistrer" to "حفظ",
-        "Donnez un nom au profil" to "أدخل اسم الملف",
-        "Le mode enfant nécessite un PIN parental" to "وضع الأطفال يتطلب رقماً سرياً للأهل",
-        "Profil enregistré" to "تم حفظ الملف",
-        "Ses favoris seront supprimés." to "سيتم حذف مفضلاته.",
         "Supprimer" to "حذف",
-        "Profil supprimé" to "تم حذف الملف",
-        "Profils" to "الملفات",
-        "✓ Profil actif" to "✓ الملف النشط",
-        "Enfant : TV en direct et favoris uniquement" to "الأطفال: التلفزيون المباشر والمفضلة فقط",
-        "Protégé par PIN" to "محمي بالرقم السري",
-        "Sans restriction" to "دون قيود",
-        "+ Ajouter un profil" to "+ إضافة ملف",
         "Remplissez le serveur, l'utilisateur et le mot de passe" to "أدخل الخادم واسم المستخدم وكلمة المرور",
         "Identifiants refusés ou compte expiré" to "بيانات الاعتماد مرفوضة أو الحساب منتهي",
         "Fichier playlist introuvable" to "ملف القائمة غير موجود",
@@ -462,7 +416,6 @@ object AppLocalization {
         "COMPTE" to "الحساب",
         "Comptes IPTV" to "حسابات IPTV",
         "Gérer les sources" to "إدارة المصادر",
-        "Profils et contrôle parental" to "الملفات والرقابة الأبوية",
         "APPLICATION" to "التطبيق",
         "Réglages" to "الإعدادات",
         "Thème et affichage" to "المظهر والعرض",
@@ -532,7 +485,7 @@ object AppLocalization {
         "Personnalise Nuvex" to "خصص Nuvex",
         "Thème de couleurs" to "مظهر الألوان",
         "Couleur d'accent" to "اللون المميز",
-        "Sauvegarde : comptes, profils, favoris et historique. Les playlists M3U sont à réimporter. L'import remplace les données actuelles." to "نسخة احتياطية: الحسابات والملفات والمفضلة والسجل. يجب إعادة استيراد قوائم M3U. الاستيراد يستبدل البيانات الحالية.",
+        "Sauvegarde : comptes, favoris et historique. Les playlists M3U sont à réimporter. L'import remplace les données actuelles." to "نسخة احتياطية: الحسابات والمفضلة والسجل. يجب إعادة استيراد قوائم M3U. الاستيراد يستبدل البيانات الحالية.",
         "Fermer les réglages" to "إغلاق الإعدادات",
         "Cette emission a déjà commencé" to "بدأ هذا البرنامج بالفعل",
         "Rappel annulé" to "تم إلغاء التذكير",
@@ -569,8 +522,6 @@ object AppLocalization {
         "MUET" to "صامت",
         "Fermer le multi-écrans" to "إغلاق الشاشات المتعددة",
         "Multi-écrans" to "شاشات متعددة",
-        "Mode enfant : ajoutez un PIN parental à ce profil" to "وضع الأطفال: أضف رقماً سرياً للأهل إلى هذا الملف",
-        "Code parental requis" to "الرمز الأبوي مطلوب",
         "Films et séries : disponibles avec un compte Xtream Codes" to "الأفلام والمسلسلات: متاحة مع حساب Xtream Codes",
         "⭐ Favoris" to "⭐ المفضلة",
         "🕒 Récents" to "🕒 الحديثة",
@@ -657,8 +608,6 @@ object AppLocalization {
         "2 écrans" to "شاشتان",
         "4 écrans" to "4 شاشات",
         "6 écrans" to "6 شاشات",
-        "8 écrans" to "8 شاشات",
-        "Compte" to "الحساب",
-        "Aucun compte" to "لا يوجد حساب"
+        "8 écrans" to "8 شاشات"
     )
 }

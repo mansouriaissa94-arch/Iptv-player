@@ -62,8 +62,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.ProgressBar
-import android.widget.RadioButton
-import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
@@ -130,7 +128,6 @@ class MainActivity : AppCompatActivity() {
     private var multiPlayers: List<ExoPlayer>? = null
     private var api: TvApi? = null
     private var currentSectionMode = "vod"
-    private var kidsUnlocked = false
     private var playerOverlay: FrameLayout? = null
     private var currentScreenRoot: FrameLayout? = null
     private var suppressMainPageDone = false
@@ -1008,28 +1005,24 @@ class MainActivity : AppCompatActivity() {
 
     // ---------- Favoris, récents, reprise ----------
 
-    private fun currentProfile(): Profile = Profiles.current(this)
-
-    private fun kidsLocked(): Boolean {
-        val p = currentProfile()
-        return p.kids && !kidsUnlocked
+    private fun isFavorite(key: String): Boolean {
+        val favorites = getSharedPreferences("fav", Context.MODE_PRIVATE)
+            .getStringSet("set", null) ?: return false
+        return favorites.contains(key) || favorites.any { it.substringAfter('|') == key }
     }
 
-    private fun isFavorite(key: String): Boolean =
-        getSharedPreferences("fav", Context.MODE_PRIVATE)
-            .getStringSet("set", null)
-            ?.contains(Profiles.favPrefix(currentProfile()) + key) == true
-
     private fun toggleFav(key: String, name: String? = null) {
-        val fullKey = Profiles.favPrefix(currentProfile()) + key
         val prefs = getSharedPreferences("fav", Context.MODE_PRIVATE)
-        val s = prefs.getStringSet("set", null)?.toMutableSet() ?: mutableSetOf()
-        if (!s.remove(fullKey)) s.add(fullKey)
-        prefs.edit().putStringSet("set", s).apply()
-        if (name != null) {
-            getSharedPreferences("favnames", Context.MODE_PRIVATE).edit()
-                .putString(fullKey, name).apply()
-        }
+        val favorites = prefs.getStringSet("set", null)?.toMutableSet() ?: mutableSetOf()
+        val wasFavorite = favorites.any { it.substringAfter('|') == key }
+        favorites.removeAll { it.substringAfter('|') == key }
+        if (!wasFavorite) favorites.add(key)
+        prefs.edit().putStringSet("set", favorites).apply()
+        val names = getSharedPreferences("favnames", Context.MODE_PRIVATE)
+        val editor = names.edit()
+        names.getAll().keys.filter { it.substringAfter('|') == key }.forEach { editor.remove(it) }
+        if (!wasFavorite && name != null) editor.putString(key, name)
+        editor.apply()
         NuvexWidgetProvider.updateAll(this)
     }
 
@@ -1813,12 +1806,6 @@ class MainActivity : AppCompatActivity() {
             ListCache.clear(this@MainActivity, acc.key)
             val remaining = loadAccounts().filter { it.key != acc.key }
             saveAccounts(remaining)
-            Profiles.save(
-                this@MainActivity,
-                Profiles.all(this@MainActivity).map { p ->
-                    p.copy(accountKey = if (p.accountKey == acc.key) null else p.accountKey)
-                }
-            )
             if (currentAccountKey() == acc.key) {
                 if (acc.type != "local") {
                     getSharedPreferences("xtream", Context.MODE_PRIVATE).edit().clear().apply()
@@ -1932,291 +1919,6 @@ class MainActivity : AppCompatActivity() {
         }
         showMainPage(content, onDone)
         refreshMissingAccountExpirations(accounts, expirationViews)
-    }
-
-    private fun pinDialog(title: String, expectedPin: String, onValid: () -> Unit) {
-        val input = EditText(this).apply {
-            hint = tr("PIN")
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-            setPadding(dp(20), dp(12), dp(20), dp(12))
-        }
-        val d = AlertDialog.Builder(this)
-            .setTitle(tr(title))
-            .setView(input)
-            .setPositiveButton(tr("Valider"), null)
-            .setNegativeButton(tr("Annuler"), null)
-            .create()
-        d.setOnShowListener {
-            d.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
-                if (input.text.toString().trim() == expectedPin) {
-                    d.dismiss()
-                    onValid()
-                } else {
-                    toast("PIN incorrect")
-                }
-            }
-        }
-        d.show()
-    }
-
-    private fun profileEditorDialog(existing: Profile?, onSaved: () -> Unit) {
-        val nameInput = EditText(this).apply {
-            hint = tr("Nom du profil")
-            setText(existing?.name ?: "")
-            setPadding(dp(20), dp(12), dp(20), dp(12))
-        }
-        val pinInput = EditText(this).apply {
-            hint = tr("PIN parental (requis en mode enfant)")
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-            setText(existing?.pin ?: "")
-            setPadding(dp(20), dp(12), dp(20), dp(12))
-        }
-        val kidsCheck = CheckBox(this).apply {
-            text = tr("Mode enfant : TV en direct et favoris uniquement")
-            textSize = ts(14f)
-            setTextColor(TEXT)
-            buttonTintList = ColorStateList.valueOf(if (darkMode) CYAN else TEXT)
-            isChecked = existing?.kids ?: false
-        }
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(16), dp(20), dp(8))
-            addView(nameInput, lp(MATCH, WRAP, 0f, 0))
-            addView(pinInput, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(12) })
-            addView(kidsCheck, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(12) })
-        }
-        val d = AlertDialog.Builder(this)
-            .setTitle(tr(if (existing == null) "Nouveau profil" else "Modifier le profil"))
-            .setView(box)
-            .setPositiveButton(tr("Enregistrer"), null)
-            .setNegativeButton(tr("Annuler"), null)
-            .create()
-        d.setOnShowListener {
-            d.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
-                val name = nameInput.text.toString().trim()
-                val pin = pinInput.text.toString().trim()
-                val kids = kidsCheck.isChecked
-                if (name.isEmpty()) {
-                    toast("Donnez un nom au profil")
-                    return@setOnClickListener
-                }
-                if (kids && pin.isEmpty()) {
-                    toast("Le mode enfant nécessite un PIN parental")
-                    return@setOnClickListener
-                }
-                val p = if (existing == null) {
-                    Profile(Profiles.newId(), name, pin, kids)
-                } else {
-                    existing.copy(name = name, pin = pin, kids = kids)
-                }
-                val list = Profiles.all(this@MainActivity).toMutableList()
-                if (existing == null) {
-                    list.add(p)
-                } else {
-                    val idx = list.indexOfFirst { it.id == existing.id }
-                    if (idx >= 0) list[idx] = p
-                }
-                Profiles.save(this@MainActivity, list)
-                if (currentProfile().id == p.id) kidsUnlocked = false
-                d.dismiss()
-                toast("Profil enregistré")
-                onSaved()
-            }
-        }
-        d.show()
-    }
-
-    private fun profileAccountDialog(profile: Profile, onSaved: () -> Unit) {
-        val accounts = loadAccounts()
-        val keys: List<String?> = listOf<String?>(null) + accounts.map { it.key }
-        val names = listOf(tr("Aucun compte")) + accounts.map { it.name.ifEmpty { it.user } }
-        var selectedIndex = keys.indexOfFirst { it == profile.accountKey }.coerceAtLeast(0)
-        val group = RadioGroup(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(12), dp(20), dp(8))
-            keys.forEachIndexed { index, _ ->
-                addView(
-                    RadioButton(this@MainActivity).apply {
-                        text = names[index]
-                        textSize = ts(15f)
-                        setTextColor(TEXT)
-                        buttonTintList = ColorStateList.valueOf(if (darkMode) CYAN else TEXT)
-                        isChecked = index == selectedIndex
-                        setOnCheckedChangeListener { _, checked ->
-                            if (checked) selectedIndex = index
-                        }
-                    }
-                )
-            }
-        }
-        val scroll = ScrollView(this).apply {
-            addView(group)
-        }
-        AlertDialog.Builder(this)
-            .setTitle(tr("Compte") + " : " + Profiles.displayName(this@MainActivity, profile))
-            .setView(scroll)
-            .setPositiveButton(tr("Enregistrer")) { _, _ ->
-                val accountKey = keys[selectedIndex.coerceIn(0, keys.lastIndex)]
-                val list = Profiles.all(this@MainActivity).map { p ->
-                    if (p.id == profile.id) p.copy(accountKey = accountKey) else p
-                }
-                Profiles.save(this@MainActivity, list)
-                toast("Profil enregistré")
-                onSaved()
-            }
-            .setNegativeButton(tr("Annuler"), null)
-            .show()
-    }
-
-    private fun confirmRemoveProfile(p: Profile, onDone: () -> Unit) {
-        AlertDialog.Builder(this)
-            .setTitle(tr("Supprimer le profil ${p.name} ?"))
-            .setMessage(tr("Ses favoris seront supprimés."))
-            .setPositiveButton(tr("Supprimer")) { _, _ ->
-                Profiles.save(this, Profiles.all(this).filter { it.id != p.id })
-                val prefix = "${p.id}|"
-                val prefs = getSharedPreferences("fav", Context.MODE_PRIVATE)
-                val set = prefs.getStringSet("set", null)?.toMutableSet() ?: mutableSetOf()
-                set.removeAll { it.startsWith(prefix) }
-                prefs.edit().putStringSet("set", set).apply()
-                val names = getSharedPreferences("favnames", Context.MODE_PRIVATE)
-                names.getAll().keys.filter { it.startsWith(prefix) }.forEach { key ->
-                    names.edit().remove(key).apply()
-                }
-                NuvexWidgetProvider.updateAll(this)
-                toast("Profil supprimé")
-                showProfiles(onDone)
-            }
-            .setNegativeButton(tr("Annuler"), null)
-            .show()
-    }
-
-    private fun showProfiles(onDone: () -> Unit) {
-        stopPlayback()
-        val profiles = Profiles.all(this)
-        val current = currentProfile()
-
-        val backBtn = circleIcon("back", 8)
-        backBtn.tvFocus(20)
-        backBtn.setOnClickListener { onBack?.invoke() }
-        val title = TextView(this).apply {
-            text = tr("Profils")
-            textSize = ts(22f)
-            setTextColor(TEXT)
-            typeface = Typeface.DEFAULT_BOLD
-        }
-        val topBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), dp(10), dp(14), dp(6))
-            addView(backBtn, lp(dp(40), dp(40), 0f, 0))
-            addView(title, lp(0, WRAP, 1f, 0).apply { leftMargin = dp(14) })
-        }
-
-        val listCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-
-        fun switchTo(p: Profile) {
-            if (p.id == current.id) return
-            fun doSwitch() {
-                Profiles.setCurrent(this@MainActivity, p.id)
-                kidsUnlocked = false
-                NuvexWidgetProvider.updateAll(this@MainActivity)
-                toast("Profil : ${Profiles.displayName(this@MainActivity, p)}")
-                onDone()
-            }
-            if (p.pin.isNotEmpty() && !p.kids) {
-                pinDialog("PIN du profil ${Profiles.displayName(this@MainActivity, p)}", p.pin) { doSwitch() }
-            } else {
-                doSwitch()
-            }
-        }
-
-        profiles.forEach { p ->
-            val isCurrent = p.id == current.id
-            val isDefault = p.id == Profiles.DEFAULT_ID
-            val nameT = TextView(this).apply {
-                text = Profiles.displayName(this@MainActivity, p) + (if (p.kids) " 🧒" else "")
-                textSize = ts(16f)
-                setTextColor(TEXT)
-                typeface = Typeface.DEFAULT_BOLD
-            }
-            val subT = TextView(this).apply {
-                text = tr(
-                    when {
-                        isCurrent -> "✓ Profil actif"
-                        p.kids -> "Enfant : TV en direct et favoris uniquement"
-                        p.pin.isNotEmpty() -> "Protégé par PIN"
-                        else -> "Sans restriction"
-                    }
-                )
-                textSize = ts(12f)
-                setTextColor(if (isCurrent) CYAN else GRAY)
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-            }
-            val texts = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(nameT)
-                addView(subT)
-            }
-            val accountBtn = icon("user", 6).apply {
-                tint = GRAY
-                background = round(CARD2, 10)
-                contentDescription = tr("Compte")
-                setOnClickListener { profileAccountDialog(p) { showProfiles(onDone) } }
-            }.tvFocus(10)
-            val editBtn = TextView(this).apply {
-                text = tr("✎")
-                textSize = ts(18f)
-                setTextColor(GRAY)
-                setPadding(dp(12), dp(6), dp(12), dp(6))
-                setOnClickListener { profileEditorDialog(p) { showProfiles(onDone) } }
-            }.tvFocus(10)
-            val removeBtn = TextView(this).apply {
-                text = tr("✕")
-                textSize = ts(18f)
-                setTextColor(GRAY)
-                setPadding(dp(12), dp(6), dp(12), dp(6))
-                setOnClickListener { confirmRemoveProfile(p, onDone) }
-            }.tvFocus(10)
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                background = if (isCurrent) {
-                    round(SELECTED_BG, 10)
-                } else {
-                    round(CARD, 10)
-                }
-                setPadding(dp(14), dp(10), dp(8), dp(10))
-                addView(texts, lp(0, WRAP, 1f, 0))
-                addView(
-                    accountBtn,
-                    lp(dp(36), dp(36), 0f, 0).apply { rightMargin = dp(4) }
-                )
-                if (!isDefault) addView(editBtn)
-                if (!isDefault && !isCurrent) addView(removeBtn)
-                setOnClickListener { switchTo(p) }
-            }.tvFocus(10)
-            listCol.addView(row, lp(MATCH, WRAP, 0f, 0).apply { bottomMargin = dp(8) })
-        }
-
-        val addBtn = button("+ Ajouter un profil")
-        addBtn.setOnClickListener { profileEditorDialog(null) { showProfiles(onDone) } }
-        val scroll = ScrollView(this).apply {
-            isFillViewport = true
-            if (tvMode) descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
-            addView(listCol, ViewGroup.LayoutParams(MATCH, WRAP))
-        }
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(topBar, lp(MATCH, WRAP, 0f, 0))
-            addView(scroll, lp(MATCH, 0, 1f, 0))
-            addView(
-                addBtn,
-                lp(MATCH, WRAP, 0f, 0).apply { setMargins(dp(18), dp(8), dp(18), dp(18)) }
-            )
-        }
-        showMainPage(content, onDone)
     }
 
     private fun restoreCatalogCache(accountKey: String) {
@@ -2943,9 +2645,6 @@ class MainActivity : AppCompatActivity() {
         addGroup("COMPTE", 12)
         addRow("users", "Comptes IPTV", "Gérer les sources") {
             showAccounts { showSection(mode) }
-        }
-        addRow("user", "Profils", "Profils et contrôle parental") {
-            showProfiles { showSection(mode) }
         }
         addGroup("APPLICATION", 12)
         addRow("gear", "Réglages", "Thème et affichage") {
@@ -3903,7 +3602,7 @@ class MainActivity : AppCompatActivity() {
             addView(importBtn, lp(MATCH, WRAP, 0f, 0).apply { topMargin = dp(8) })
             addView(
                 label(
-                    "Sauvegarde : comptes, profils, favoris et historique. " +
+                    "Sauvegarde : comptes, favoris et historique. " +
                         "Les playlists M3U sont à réimporter. L'import remplace les données actuelles.",
                     12f, GRAY
                 ),
@@ -4920,18 +4619,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun showSection(mode: String) {
         val a = api ?: return
-        if (kidsLocked() && (mode == "vod" || mode == "series")) {
-            val p = currentProfile()
-            if (p.pin.isEmpty()) {
-                toast("Mode enfant : ajoutez un PIN parental à ce profil")
-            } else {
-                pinDialog("Code parental requis", p.pin) {
-                    kidsUnlocked = true
-                    showSection(mode)
-                }
-            }
-            return
-        }
         if (mode != "live" && a is LocalM3uApi) {
             toast("Films et séries : disponibles avec un compte Xtream Codes")
             return
