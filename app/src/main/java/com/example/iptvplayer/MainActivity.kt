@@ -5196,7 +5196,20 @@ class MainActivity : AppCompatActivity() {
 
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            addView(catList, lp(dp(190), MATCH, 0f, 2))
+            val refreshBtn = button("Actualiser").apply {
+                text = tr("↻") + " " + tr("Actualiser")
+                contentDescription = tr("Actualiser les catalogues")
+                setOnClickListener { refreshCatalogs() }
+            }
+            val categoryColumn = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(
+                    refreshBtn,
+                    lp(MATCH, WRAP, 0f, 0).apply { bottomMargin = dp(8) }
+                )
+                addView(catList, lp(MATCH, 0, 1f, 0))
+            }
+            addView(categoryColumn, lp(dp(190), MATCH, 0f, 2))
             if (playerBox != null) {
                 addView(itemsView, lp(0, MATCH, 4f, 2))
                 val rightCol = LinearLayout(this@MainActivity).apply {
