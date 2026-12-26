@@ -10,7 +10,7 @@ data class Profile(
     val name: String,
     val pin: String,
     val kids: Boolean,
-    val accountKeys: Set<String> = emptySet()
+    val accountKey: String? = null
 )
 
 object Profiles {
@@ -39,14 +39,17 @@ object Profiles {
             val arr = JSONArray(raw)
             val list = (0 until arr.length()).mapNotNull { i ->
                 val o = arr.getJSONObject(i)
-                val accountKeys = o.optJSONArray("accounts")?.let { accounts ->
-                    (0 until accounts.length()).mapNotNull { index ->
-                        accounts.optString(index).takeIf { it.isNotEmpty() }
-                    }.toSet()
-                } ?: emptySet()
+                val accountKey = o.optString("account").takeIf { it.isNotEmpty() } ?:
+                    o.optJSONArray("accounts")?.let { accounts ->
+                        if (accounts.length() > 0) {
+                            accounts.optString(0).takeIf { it.isNotEmpty() }
+                        } else {
+                            null
+                        }
+                    }
                 val p = Profile(
                     o.optString("id"), o.optString("name"),
-                    o.optString("pin"), o.optBoolean("kids"), accountKeys
+                    o.optString("pin"), o.optBoolean("kids"), accountKey
                 )
                 if (p.id.isEmpty() || p.name.isEmpty()) null else p
             }
@@ -59,15 +62,13 @@ object Profiles {
     fun save(context: Context, list: List<Profile>) {
         val arr = JSONArray()
         list.forEach { p ->
-            val accounts = JSONArray()
-            p.accountKeys.sorted().forEach { accounts.put(it) }
             arr.put(
                 JSONObject()
                     .put("id", p.id)
                     .put("name", p.name)
                     .put("pin", p.pin)
                     .put("kids", p.kids)
-                    .put("accounts", accounts)
+                    .put("account", p.accountKey)
             )
         }
         prefs(context).edit().putString("list", arr.toString()).apply()

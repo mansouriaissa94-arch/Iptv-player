@@ -62,6 +62,8 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.ProgressBar
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
@@ -1814,7 +1816,7 @@ class MainActivity : AppCompatActivity() {
             Profiles.save(
                 this@MainActivity,
                 Profiles.all(this@MainActivity).map { p ->
-                    p.copy(accountKeys = p.accountKeys - acc.key)
+                    p.copy(accountKey = if (p.accountKey == acc.key) null else p.accountKey)
                 }
             )
             if (currentAccountKey() == acc.key) {
@@ -2024,43 +2026,39 @@ class MainActivity : AppCompatActivity() {
         d.show()
     }
 
-    private fun profileAccountsDialog(profile: Profile, onSaved: () -> Unit) {
+    private fun profileAccountDialog(profile: Profile, onSaved: () -> Unit) {
         val accounts = loadAccounts()
-        val selected = profile.accountKeys.toMutableSet()
-        val box = LinearLayout(this).apply {
+        val keys: List<String?> = listOf<String?>(null) + accounts.map { it.key }
+        val names = listOf(tr("Aucun compte")) + accounts.map { it.name.ifEmpty { it.user } }
+        var selectedIndex = keys.indexOfFirst { it == profile.accountKey }.coerceAtLeast(0)
+        val group = RadioGroup(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(12), dp(20), dp(8))
-            if (accounts.isEmpty()) {
-                addView(label("Aucun compte enregistré", 14f, GRAY))
-            } else {
-                accounts.forEach { acc ->
-                    addView(
-                        CheckBox(this@MainActivity).apply {
-                            text = acc.name.ifEmpty { acc.user }
-                            textSize = ts(15f)
-                            setTextColor(TEXT)
-                            buttonTintList = ColorStateList.valueOf(if (darkMode) CYAN else TEXT)
-                            isChecked = acc.key in selected
-                            setOnCheckedChangeListener { _, checked ->
-                                if (checked) selected.add(acc.key) else selected.remove(acc.key)
-                            }
-                        },
-                        lp(MATCH, WRAP, 0f, 0).apply { bottomMargin = dp(8) }
-                    )
-                }
+            keys.forEachIndexed { index, _ ->
+                addView(
+                    RadioButton(this@MainActivity).apply {
+                        text = names[index]
+                        textSize = ts(15f)
+                        setTextColor(TEXT)
+                        buttonTintList = ColorStateList.valueOf(if (darkMode) CYAN else TEXT)
+                        isChecked = index == selectedIndex
+                        setOnCheckedChangeListener { _, checked ->
+                            if (checked) selectedIndex = index
+                        }
+                    }
+                )
             }
         }
         val scroll = ScrollView(this).apply {
-            addView(box)
+            addView(group)
         }
         AlertDialog.Builder(this)
-            .setTitle(tr("Comptes") + " : " + Profiles.displayName(this@MainActivity, profile))
+            .setTitle(tr("Compte") + " : " + Profiles.displayName(this@MainActivity, profile))
             .setView(scroll)
             .setPositiveButton(tr("Enregistrer")) { _, _ ->
-                val validKeys = accounts.map { it.key }.toSet()
-                val linkedKeys = selected.intersect(validKeys)
+                val accountKey = keys[selectedIndex.coerceIn(0, keys.lastIndex)]
                 val list = Profiles.all(this@MainActivity).map { p ->
-                    if (p.id == profile.id) p.copy(accountKeys = linkedKeys) else p
+                    if (p.id == profile.id) p.copy(accountKey = accountKey) else p
                 }
                 Profiles.save(this@MainActivity, list)
                 toast("Profil enregistré")
@@ -2097,7 +2095,6 @@ class MainActivity : AppCompatActivity() {
         stopPlayback()
         val profiles = Profiles.all(this)
         val current = currentProfile()
-        val accounts = loadAccounts()
 
         val backBtn = circleIcon("back", 8)
         backBtn.tvFocus(20)
@@ -2137,7 +2134,6 @@ class MainActivity : AppCompatActivity() {
         profiles.forEach { p ->
             val isCurrent = p.id == current.id
             val isDefault = p.id == Profiles.DEFAULT_ID
-            val linkedAccounts = accounts.filter { it.key in p.accountKeys }
             val nameT = TextView(this).apply {
                 text = Profiles.displayName(this@MainActivity, p) + (if (p.kids) " 🧒" else "")
                 textSize = ts(16f)
@@ -2158,23 +2154,17 @@ class MainActivity : AppCompatActivity() {
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
             }
-            val accountsT = TextView(this).apply {
-                val names = linkedAccounts.joinToString(", ") { it.name.ifEmpty { it.user } }
-                val suffix = if (names.isEmpty()) tr("Aucun compte enregistré") else names
-                text = tr("Comptes") + " : " + suffix + "  +"
-                textSize = ts(12f)
-                setTextColor(CYAN)
-                maxLines = 2
-                ellipsize = TextUtils.TruncateAt.END
-                contentDescription = tr("Comptes")
-                setOnClickListener { profileAccountsDialog(p) { showProfiles(onDone) } }
-            }.tvFocus(10)
             val texts = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(nameT)
                 addView(subT)
-                addView(accountsT)
             }
+            val accountBtn = icon("user", 6).apply {
+                tint = GRAY
+                background = round(CARD2, 10)
+                contentDescription = tr("Compte")
+                setOnClickListener { profileAccountDialog(p) { showProfiles(onDone) } }
+            }.tvFocus(10)
             val editBtn = TextView(this).apply {
                 text = tr("✎")
                 textSize = ts(18f)
@@ -2199,6 +2189,10 @@ class MainActivity : AppCompatActivity() {
                 }
                 setPadding(dp(14), dp(10), dp(8), dp(10))
                 addView(texts, lp(0, WRAP, 1f, 0))
+                addView(
+                    accountBtn,
+                    lp(dp(36), dp(36), 0f, 0).apply { rightMargin = dp(4) }
+                )
                 if (!isDefault) addView(editBtn)
                 if (!isDefault && !isCurrent) addView(removeBtn)
                 setOnClickListener { switchTo(p) }

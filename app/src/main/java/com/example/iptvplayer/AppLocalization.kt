@@ -388,7 +388,9 @@ object AppLocalization {
         "2 écrans" to "2 screens",
         "4 écrans" to "4 screens",
         "6 écrans" to "6 screens",
-        "8 écrans" to "8 screens"
+        "8 écrans" to "8 screens",
+        "Compte" to "Account",
+        "Aucun compte" to "No account"
     )
 
     private val arabic = mapOf(
@@ -655,6 +657,8 @@ object AppLocalization {
         "2 écrans" to "شاشتان",
         "4 écrans" to "4 شاشات",
         "6 écrans" to "6 شاشات",
-        "8 écrans" to "8 شاشات"
+        "8 écrans" to "8 شاشات",
+        "Compte" to "الحساب",
+        "Aucun compte" to "لا يوجد حساب"
     )
 }
