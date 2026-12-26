@@ -9,7 +9,8 @@ data class Profile(
     val id: String,
     val name: String,
     val pin: String,
-    val kids: Boolean
+    val kids: Boolean,
+    val accountKeys: Set<String> = emptySet()
 )
 
 object Profiles {
@@ -38,9 +39,14 @@ object Profiles {
             val arr = JSONArray(raw)
             val list = (0 until arr.length()).mapNotNull { i ->
                 val o = arr.getJSONObject(i)
+                val accountKeys = o.optJSONArray("accounts")?.let { accounts ->
+                    (0 until accounts.length()).mapNotNull { index ->
+                        accounts.optString(index).takeIf { it.isNotEmpty() }
+                    }.toSet()
+                } ?: emptySet()
                 val p = Profile(
                     o.optString("id"), o.optString("name"),
-                    o.optString("pin"), o.optBoolean("kids")
+                    o.optString("pin"), o.optBoolean("kids"), accountKeys
                 )
                 if (p.id.isEmpty() || p.name.isEmpty()) null else p
             }
@@ -53,12 +59,15 @@ object Profiles {
     fun save(context: Context, list: List<Profile>) {
         val arr = JSONArray()
         list.forEach { p ->
+            val accounts = JSONArray()
+            p.accountKeys.sorted().forEach { accounts.put(it) }
             arr.put(
                 JSONObject()
                     .put("id", p.id)
                     .put("name", p.name)
                     .put("pin", p.pin)
                     .put("kids", p.kids)
+                    .put("accounts", accounts)
             )
         }
         prefs(context).edit().putString("list", arr.toString()).apply()

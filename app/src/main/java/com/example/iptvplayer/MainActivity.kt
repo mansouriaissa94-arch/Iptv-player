@@ -1811,6 +1811,12 @@ class MainActivity : AppCompatActivity() {
             ListCache.clear(this@MainActivity, acc.key)
             val remaining = loadAccounts().filter { it.key != acc.key }
             saveAccounts(remaining)
+            Profiles.save(
+                this@MainActivity,
+                Profiles.all(this@MainActivity).map { p ->
+                    p.copy(accountKeys = p.accountKeys - acc.key)
+                }
+            )
             if (currentAccountKey() == acc.key) {
                 if (acc.type != "local") {
                     getSharedPreferences("xtream", Context.MODE_PRIVATE).edit().clear().apply()
@@ -1996,7 +2002,11 @@ class MainActivity : AppCompatActivity() {
                     toast("Le mode enfant nécessite un PIN parental")
                     return@setOnClickListener
                 }
-                val p = Profile(existing?.id ?: Profiles.newId(), name, pin, kids)
+                val p = if (existing == null) {
+                    Profile(Profiles.newId(), name, pin, kids)
+                } else {
+                    existing.copy(name = name, pin = pin, kids = kids)
+                }
                 val list = Profiles.all(this@MainActivity).toMutableList()
                 if (existing == null) {
                     list.add(p)
@@ -2012,6 +2022,52 @@ class MainActivity : AppCompatActivity() {
             }
         }
         d.show()
+    }
+
+    private fun profileAccountsDialog(profile: Profile, onSaved: () -> Unit) {
+        val accounts = loadAccounts()
+        val selected = profile.accountKeys.toMutableSet()
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(12), dp(20), dp(8))
+            if (accounts.isEmpty()) {
+                addView(label("Aucun compte enregistré", 14f, GRAY))
+            } else {
+                accounts.forEach { acc ->
+                    addView(
+                        CheckBox(this@MainActivity).apply {
+                            text = acc.name.ifEmpty { acc.user }
+                            textSize = ts(15f)
+                            setTextColor(TEXT)
+                            buttonTintList = ColorStateList.valueOf(if (darkMode) CYAN else TEXT)
+                            isChecked = acc.key in selected
+                            setOnCheckedChangeListener { _, checked ->
+                                if (checked) selected.add(acc.key) else selected.remove(acc.key)
+                            }
+                        },
+                        lp(MATCH, WRAP, 0f, 0).apply { bottomMargin = dp(8) }
+                    )
+                }
+            }
+        }
+        val scroll = ScrollView(this).apply {
+            addView(box)
+        }
+        AlertDialog.Builder(this)
+            .setTitle(tr("Comptes") + " : " + Profiles.displayName(this@MainActivity, profile))
+            .setView(scroll)
+            .setPositiveButton(tr("Enregistrer")) { _, _ ->
+                val validKeys = accounts.map { it.key }.toSet()
+                val linkedKeys = selected.intersect(validKeys)
+                val list = Profiles.all(this@MainActivity).map { p ->
+                    if (p.id == profile.id) p.copy(accountKeys = linkedKeys) else p
+                }
+                Profiles.save(this@MainActivity, list)
+                toast("Profil enregistré")
+                onSaved()
+            }
+            .setNegativeButton(tr("Annuler"), null)
+            .show()
     }
 
     private fun confirmRemoveProfile(p: Profile, onDone: () -> Unit) {
@@ -2041,6 +2097,7 @@ class MainActivity : AppCompatActivity() {
         stopPlayback()
         val profiles = Profiles.all(this)
         val current = currentProfile()
+        val accounts = loadAccounts()
 
         val backBtn = circleIcon("back", 8)
         backBtn.tvFocus(20)
@@ -2080,6 +2137,7 @@ class MainActivity : AppCompatActivity() {
         profiles.forEach { p ->
             val isCurrent = p.id == current.id
             val isDefault = p.id == Profiles.DEFAULT_ID
+            val linkedAccounts = accounts.filter { it.key in p.accountKeys }
             val nameT = TextView(this).apply {
                 text = Profiles.displayName(this@MainActivity, p) + (if (p.kids) " 🧒" else "")
                 textSize = ts(16f)
@@ -2100,10 +2158,22 @@ class MainActivity : AppCompatActivity() {
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
             }
+            val accountsT = TextView(this).apply {
+                val names = linkedAccounts.joinToString(", ") { it.name.ifEmpty { it.user } }
+                val suffix = if (names.isEmpty()) tr("Aucun compte enregistré") else names
+                text = tr("Comptes") + " : " + suffix + "  +"
+                textSize = ts(12f)
+                setTextColor(CYAN)
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
+                contentDescription = tr("Comptes")
+                setOnClickListener { profileAccountsDialog(p) { showProfiles(onDone) } }
+            }.tvFocus(10)
             val texts = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(nameT)
                 addView(subT)
+                addView(accountsT)
             }
             val editBtn = TextView(this).apply {
                 text = tr("✎")
