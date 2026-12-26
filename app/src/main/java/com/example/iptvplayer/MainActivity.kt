@@ -143,6 +143,8 @@ class MainActivity : AppCompatActivity() {
     private var splashJob: Job? = null
     private var accountExpirationJob: Job? = null
     private var catalogRefreshJob: Job? = null
+    private var catalogRefreshButton: TextView? = null
+    private var catalogRefreshLoading = false
     private var pill: LinearLayout? = null
     private var pillText: TextView? = null
     private var pillSpinner: ProgressBar? = null
@@ -2155,11 +2157,26 @@ class MainActivity : AppCompatActivity() {
         return tr("Actualiser") + " : " + value
     }
 
+    private fun setCatalogRefreshLoading(loading: Boolean) {
+        catalogRefreshLoading = loading
+        val button = catalogRefreshButton ?: return
+        val text = if (loading) tr("Chargement...") else catalogRefreshLabel()
+        button.isEnabled = !loading
+        button.alpha = if (loading) 0.6f else 1f
+        button.text = tr("↻") + " " + text
+        button.contentDescription = if (loading) {
+            tr("Actualisation des catalogues...")
+        } else {
+            tr("Actualiser les catalogues")
+        }
+    }
+
     private fun refreshCatalogs() {
         val a = api ?: return
         if (a is LocalM3uApi) {
             val account = loadAccounts().firstOrNull { it.key == currentAccountKey() } ?: return
-            connectLocal(account)
+            setCatalogRefreshLoading(true)
+            connectLocal(account) { setCatalogRefreshLoading(false) }
             return
         }
         if (a !is XtreamApi) return
@@ -2169,6 +2186,7 @@ class MainActivity : AppCompatActivity() {
         }
         val accountKey = currentAccountKey() ?: return
         val returnMode = currentSectionMode
+        setCatalogRefreshLoading(true)
         catalogRefreshJob = scope.launch {
             toast("Actualisation des catalogues...")
             try {
@@ -2201,6 +2219,7 @@ class MainActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 toast("Erreur : ${netError(e)}")
             } finally {
+                setCatalogRefreshLoading(false)
                 catalogRefreshJob = null
             }
         }
@@ -2281,9 +2300,10 @@ class MainActivity : AppCompatActivity() {
         else connect(acc.name, acc.server, acc.user, acc.pass, useCachedLists)
     }
 
-    private fun connectLocal(acc: Account) {
+    private fun connectLocal(acc: Account, onFinished: (() -> Unit)? = null) {
         val m3u = File(acc.path)
         if (!m3u.isFile) {
+            onFinished?.invoke()
             toast("Fichier playlist introuvable")
             return
         }
@@ -2324,6 +2344,8 @@ class MainActivity : AppCompatActivity() {
                 }
             } catch (e: Exception) {
                 toast("Erreur : ${netError(e)}")
+            } finally {
+                onFinished?.invoke()
             }
         }
     }
@@ -5228,6 +5250,8 @@ class MainActivity : AppCompatActivity() {
                 setOnClickListener { refreshCatalogs() }
             }.tvFocus(8)
             refreshButton = refreshBtn
+            catalogRefreshButton = refreshBtn
+            if (catalogRefreshLoading) setCatalogRefreshLoading(true)
             val categoryColumn = LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(
@@ -6966,7 +6990,9 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                     markCatalogsRefreshed()
-                    refreshButton?.text = catalogRefreshLabel()
+                    if (!catalogRefreshLoading && catalogRefreshJob?.isActive != true) {
+                        refreshButton?.text = catalogRefreshLabel()
+                    }
                     entries = baseEntries + categories.map { it.id to it.name }
                     refreshCats()
                 } catch (e: Exception) {
@@ -6991,7 +7017,9 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                     markCatalogsRefreshed()
-                    refreshButton?.text = catalogRefreshLabel()
+                    if (!catalogRefreshLoading && catalogRefreshJob?.isActive != true) {
+                        refreshButton?.text = catalogRefreshLabel()
+                    }
                     all = items
                     refresh()
                     focusList()
@@ -7139,6 +7167,8 @@ class MainActivity : AppCompatActivity() {
         player = null
         multiPlayers?.forEach { it.release() }
         multiPlayers = null
+        catalogRefreshLoading = false
+        catalogRefreshButton = null
         scope.cancel()
     }
 }
