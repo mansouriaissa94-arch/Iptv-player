@@ -2139,6 +2139,22 @@ class MainActivity : AppCompatActivity() {
         ListCache.writeCategories(this, accountKey, mode, categories)
     }
 
+    private fun markCatalogsRefreshed() {
+        getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
+            .putLong("catalogUpdatedAt", System.currentTimeMillis()).apply()
+    }
+
+    private fun catalogRefreshLabel(): String {
+        val timestamp = getSharedPreferences("settings", Context.MODE_PRIVATE)
+            .getLong("catalogUpdatedAt", 0L)
+        val value = if (timestamp <= 0L) {
+            tr("Jamais")
+        } else {
+            SimpleDateFormat("dd/MM/yyyy HH:mm", AppLocalization.locale(this)).format(Date(timestamp))
+        }
+        return tr("Actualiser") + " : " + value
+    }
+
     private fun refreshCatalogs() {
         val a = api ?: return
         if (a is LocalM3uApi) {
@@ -2177,6 +2193,7 @@ class MainActivity : AppCompatActivity() {
                     true
                 }
                 if (!updated) return@launch
+                markCatalogsRefreshed()
                 showSection(returnMode)
                 toast("Catalogues actualisés")
             } catch (e: CancellationException) {
@@ -2293,6 +2310,7 @@ class MainActivity : AppCompatActivity() {
                     catchupEpgCache.clear()
                     cacheInfo.clear()
                     val count = withContext(Dispatchers.IO) { a.live().size }
+                    markCatalogsRefreshed()
                     toast("Playlist locale : $count chaînes")
                     globalApis.clear()
                     globalListsCache.clear()
@@ -4553,6 +4571,7 @@ class MainActivity : AppCompatActivity() {
         var pillJob: Job? = null
         var detailJob: Job? = null
         var returnAction: (() -> Unit)? = null
+        var refreshButton: TextView? = null
         var lastBack = 0L
         var bgUrl: String? = null
         var liveId: String? = null
@@ -5196,11 +5215,19 @@ class MainActivity : AppCompatActivity() {
 
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            val refreshBtn = button("Actualiser").apply {
-                text = tr("↻") + " " + tr("Actualiser")
+            val refreshBtn = TextView(this@MainActivity).apply {
+                text = catalogRefreshLabel()
+                textSize = ts(11f)
+                setTextColor(TEXT_SECONDARY)
+                background = outline(CAT_BG, 8)
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(8), dp(4), dp(8), dp(4))
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
                 contentDescription = tr("Actualiser les catalogues")
                 setOnClickListener { refreshCatalogs() }
-            }
+            }.tvFocus(8)
+            refreshButton = refreshBtn
             val categoryColumn = LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(
@@ -6938,6 +6965,8 @@ class MainActivity : AppCompatActivity() {
                             }
                         }
                     }
+                    markCatalogsRefreshed()
+                    refreshButton?.text = catalogRefreshLabel()
                     entries = baseEntries + categories.map { it.id to it.name }
                     refreshCats()
                 } catch (e: Exception) {
@@ -6961,6 +6990,8 @@ class MainActivity : AppCompatActivity() {
                             }
                         }
                     }
+                    markCatalogsRefreshed()
+                    refreshButton?.text = catalogRefreshLabel()
                     all = items
                     refresh()
                     focusList()
