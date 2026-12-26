@@ -4494,12 +4494,69 @@ class MainActivity : AppCompatActivity() {
 
     private fun showMultiScreenChooser(initialChannelId: String?) {
         val counts = listOf(2, 4, 6, 8)
-        AlertDialog.Builder(this)
-            .setTitle(tr("Nombre d’écrans"))
-            .setItems(counts.map { it.toString() }.toTypedArray()) { _, which ->
-                showMultiScreen(initialChannelId, counts[which])
+        val colors = listOf(CYAN, ACCENT, GOLD, Color.parseColor("#FFFF7043"))
+        var dialog: AlertDialog? = null
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(12), dp(18), dp(18))
+        }
+        val rows = counts.mapIndexed { index, count ->
+            val color = colors[index]
+            LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = GradientDrawable().apply {
+                    setColor(if (darkMode) Color.parseColor("#E6181C26") else Color.parseColor("#E6F4F6FB"))
+                    cornerRadius = dp(14).toFloat()
+                    setStroke(dp(2), color)
+                }
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                addView(
+                    View(this@MainActivity).apply { setBackgroundColor(color) },
+                    lp(dp(4), dp(26), 0f, 0).apply { rightMargin = dp(12) }
+                )
+                addView(
+                    label("$count écrans", 16f, TEXT).apply {
+                        typeface = Typeface.DEFAULT_BOLD
+                    },
+                    lp(0, WRAP, 1f, 0)
+                )
+                addView(
+                    icon("grid", 6).apply { tint = color },
+                    lp(dp(28), dp(28), 0f, 0)
+                )
+            }.tvFocus(12).apply {
+                alpha = 0f
+                translationY = dp(16).toFloat()
+                setOnClickListener {
+                    dialog?.dismiss()
+                    showMultiScreen(initialChannelId, count)
+                }
             }
-            .show()
+        }
+        rows.forEach { row ->
+            content.addView(row, lp(MATCH, WRAP, 0f, 0).apply { bottomMargin = dp(10) })
+        }
+        val d = AlertDialog.Builder(this)
+            .setTitle(tr("Nombre d’écrans"))
+            .setView(content)
+            .create()
+        dialog = d
+        d.show()
+        styleDialog(d)
+        d.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.85).toInt(),
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        rows.forEachIndexed { index, row ->
+            row.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setStartDelay((index * 80).toLong())
+                .setDuration(250)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
+        }
     }
 
     private fun showMultiScreen(initialChannelId: String? = null, count: Int = 2) {

@@ -384,7 +384,11 @@ object AppLocalization {
         "Actualisation des catalogues..." to "Refreshing catalogs...",
         "Catalogues actualisés" to "Catalogs refreshed",
         "Actualisation déjà en cours" to "Refresh already in progress",
-        "Nombre d’écrans" to "Number of screens"
+        "Nombre d’écrans" to "Number of screens",
+        "2 écrans" to "2 screens",
+        "4 écrans" to "4 screens",
+        "6 écrans" to "6 screens",
+        "8 écrans" to "8 screens"
     )
 
     private val arabic = mapOf(
@@ -647,6 +651,10 @@ object AppLocalization {
         "Actualisation des catalogues..." to "جارٍ تحديث قوائم المحتوى...",
         "Catalogues actualisés" to "تم تحديث قوائم المحتوى",
         "Actualisation déjà en cours" to "التحديث جارٍ بالفعل",
-        "Nombre d’écrans" to "عدد الشاشات"
+        "Nombre d’écrans" to "عدد الشاشات",
+        "2 écrans" to "شاشتان",
+        "4 écrans" to "4 شاشات",
+        "6 écrans" to "6 شاشات",
+        "8 écrans" to "8 شاشات"
     )
 }
